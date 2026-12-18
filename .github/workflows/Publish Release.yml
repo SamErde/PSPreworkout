@@ -122,7 +122,7 @@ jobs:
       - name: 📦 Create GitHub Release
         # Creates a new release using the changelog section matching the pushed tag (eg: v1.2.5)
         # Uses the job's GITHUB_TOKEN (the action's default `token` input) with contents: write.
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           body_path: RELEASE_NOTES.md
           files: src/Archive/*.zip
