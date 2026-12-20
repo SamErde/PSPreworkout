@@ -83,6 +83,10 @@ Read it with `gh issue view` as described above.
 
 The `/wayfinder` skill uses one map issue with sub-issues for tickets.
 
+Before the first use, run `gh label list --search 'wayfinder:'`. Create any missing labels with
+`gh label create <label>`: `wayfinder:map`, `wayfinder:research`, `wayfinder:prototype`,
+`wayfinder:grilling`, and `wayfinder:task`. Use an account with permission to manage labels.
+
 - **Map**: Create an issue with `gh issue create --label wayfinder:map` and include sections for
   Notes, Decisions so far, and Fog.
 - **Child ticket**: Link the ticket to the map as a sub-issue. When sub-issues are unavailable, put
