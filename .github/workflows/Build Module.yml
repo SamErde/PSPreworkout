@@ -2,6 +2,7 @@ name: 👷 Build Module
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   workflow_call:
     inputs:
       release_sha:
@@ -56,6 +57,7 @@ jobs:
         run: .\src\actions_bootstrap.ps1
 
       - name: 👷 Test and Build
+        id: build
         shell: pwsh
         run: Invoke-Build -File .\src\PSPreworkout.build.ps1
 
@@ -65,11 +67,14 @@ jobs:
           pwsh -NoProfile -File .github/release/Test-Archive.ps1
 
       - name: 🧪 Upload Pester Results
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pester-results
           overwrite: true
-          path: src/Artifacts/testOutput/PesterTests.xml
+          path: |
+            src/Artifacts/testOutput/PesterTests.xml
+            src/Artifacts/ccReport/CodeCoverage.xml
           if-no-files-found: error
 
       - name: 📦 Upload Build

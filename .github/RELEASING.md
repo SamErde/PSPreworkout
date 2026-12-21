@@ -22,8 +22,9 @@ Keep unrelated version bumps in separate development PRs.
 | Routine `docs:`, `ci:`, `chore:`, `style:`, `build:`, `test:`, `refactor:` | None | None |
 
 Use `fix:` for security corrections. Treat 1.0 for the script as an intentional
-promotion. The bot synchronizes the manifest, help, script metadata and generated
-script. Fork authors can run `pwsh -File .github/release/Sync-Versions.ps1` locally.
+promotion. The bot synchronizes the module manifest, script help version, script
+metadata and generated script. Fork authors can run
+`pwsh -File .github/release/Sync-Versions.ps1` locally.
 
 ## Publication
 
@@ -35,8 +36,8 @@ script. Fork authors can run `pwsh -File .github/release/Sync-Versions.ps1` loca
    selecting one tag.
    The shared build runs unit, integration and compatibility tests.
 3. Before draft creation the workflow rechecks the tested commit, complete
-   proposal and pending merged PRs. Keep the release metadata and configuration
-   unchanged throughout the run. Release Please reads live state after this
+   proposal, pending merged PRs and live configuration. Keep the release
+   metadata and configuration unchanged throughout the run. Release Please reads live state after this
    check and creates lightweight tags and draft releases. Tags are visible
    before publication. Each package has its own publishing job.
 4. GitHub gets the tested module ZIP or script. The Gallery gets the module
@@ -46,20 +47,21 @@ script. Fork authors can run `pwsh -File .github/release/Sync-Versions.ps1` loca
 
 ## Recovery
 
-- Start with **Actions → Release → failed run → Re-run failed jobs**. This
+- Stop on a moved tag or conflicting payload. Investigate before continuing.
+  Correct published code in a new patch release. Never move a published tag.
+- Stop before retrying an older module draft if a newer module is public.
+  Completing a module draft marks it Latest. Check the release order first.
+- For a safe retry, use **Actions → Release → failed run → Re-run failed jobs**. This
   preserves successful builds. An upload may have succeeded before the Gallery
   indexed it. Allow indexing to finish before retrying.
 - If a run expired, use **Actions → Release → Run workflow** on `main`. Enter
   one existing tag such as `v2.2.1` or `script-v0.6.1`. This rebuilds the
   verified release commit and reconciles that package only. Existing assets and
-  packages must match, including every payload file. Only a direct Gallery
-  404 permits upload. Stop on network errors or a missing CDN object.
+  packages must match, including every payload file. Only a 404 for the exact
+  Gallery metadata key permits upload. Stop on network errors, unexpected
+  redirects or a missing CDN object.
 - If tag or draft creation failed, retry the original release run first.
   Manual recovery expects both the tag and the GitHub Release to exist.
-- Stop on a moved tag or conflicting payload. Investigate before continuing.
-  Correct published code in a new patch release. Never move a published tag.
-- Stop before retrying an older module draft if a newer module is public.
-  Completing a module draft marks it Latest. Check the release order first.
 - To roll back the migration, leave the proposal unmerged and review a
   corrective PR. Check the old tag and release triggers before restoring
   any previous workflow. Preserve existing releases, tags and packages.
@@ -92,7 +94,7 @@ script. Fork authors can run `pwsh -File .github/release/Sync-Versions.ps1` loca
 
 ## Local checks
 
-Run from a clean, disposable checkout in PowerShell 7 with the build
+Run from a clean, disposable checkout with Python 3.11+, PowerShell 7 and the build
 dependencies installed. The default build regenerates Markdown help in
 `docs/`. Check synchronized files before that step and keep generated
 build output out of the migration PR.

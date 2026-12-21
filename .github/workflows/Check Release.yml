@@ -5,6 +5,8 @@ on:
     types: [opened, synchronize, reopened, edited, ready_for_review]
 permissions:
   contents: read
+env:
+  PSPREWORKOUT_DISABLE_TELEMETRY: '1'
 concurrency:
   group: release-inputs-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -17,7 +19,8 @@ jobs:
     outputs:
       stale: ${{ steps.generate.outputs.stale }}
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - name: Audit runner network activity
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
       - name: Check squash title
@@ -28,7 +31,8 @@ jobs:
             echo "::error::Start the title with a Conventional Commit prefix, e.g. fix(cmdlet): handle missing modules"
             exit 1
           fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
@@ -47,19 +51,22 @@ jobs:
               ["git", "show", ":"+p])).decode()) for p in paths], sys.stdout)' > changes.json
             echo "stale=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Save the generated changes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.generate.outputs.stale == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         with:
           name: generated
           path: changes.json
           retention-days: 1
           if-no-files-found: error
-      - if: steps.generate.outputs.stale == 'true'
+      - name: Report stale generated files
+        if: steps.generate.outputs.stale == 'true'
         run: |
           echo "::error::Generated files are stale. Run pwsh -File .github/release/Sync-Versions.ps1 and commit the changes. Eligible branches are updated automatically."
           exit 1
 
   synchronize:
+    name: Synchronize generated files
     # Never execute the contributor's checkout in this job. Only write to the
     # original PR branch while it still points at the exact commit we checked.
     needs: check
@@ -70,10 +77,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - name: Audit runner network activity
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download generated changes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: generated
       - name: Restrict the update to generated files
@@ -101,7 +110,8 @@ jobs:
               fileChanges:{additions:.}
             }}
           }' changes.json > request.json
-      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+      - name: Request a scoped App token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}

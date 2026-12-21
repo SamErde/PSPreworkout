@@ -1,6 +1,6 @@
 # Update-AllTheThings
 
-[Download the standalone script](Update-AllTheThings.ps1) or install it from the
+[View the development script](Update-AllTheThings.ps1) or install the published version from the
 [PowerShell Gallery](https://www.powershellgallery.com/packages/Update-AllTheThings).
 
 Change the module sources or the script metadata template, then run the following from the repository root.

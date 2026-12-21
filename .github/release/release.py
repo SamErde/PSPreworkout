@@ -94,12 +94,17 @@ def release_identity(pull):
 def summaries(body):
     # The pinned Release Please merge plugin always uses component details, even for one package.
     parts = re.split(r"(?m)^---$", body.replace("\r\n", "\n"))
-    if len(parts) != 3:
-        raise ValueError("Expected one structured Release Please body")
-    entries = re.findall(r"<details><summary>([^<]+)</summary>", parts[1])
-    for marker in ("<details", "<summary", "</details>", "</summary>"):
-        if parts[1].lower().count(marker) != len(entries):
+    if len(parts) != 3 or "This release is too large to preview" in body:
+        raise ValueError("Expected one inline Release Please body")
+    blocks = parts[1].strip().split("</details>")
+    if blocks.pop():
+        raise ValueError("Unexpected content outside release sections")
+    entries = []
+    for block in blocks:
+        match = re.fullmatch(r"<details><summary>([^<]+)</summary>\s*(\S.*)", block.strip(), re.S)
+        if not match or re.search(r"</?(details|summary|script|style)\b|<!--", match[2], re.I):
             raise ValueError("Malformed Release Please sections")
+        entries.append(match[1])
     return sorted(entries)
 
 
@@ -170,24 +175,50 @@ def plan():
     print(f"Validated {sha}. Packages to publish: {packages}")
 
 
+def verify_checkout(sha):
+    checkout = subprocess.run(["git", "rev-parse", "HEAD"], check=True, text=True, stdout=subprocess.PIPE)
+    if checkout.stdout.strip() != sha:
+        raise ValueError("Incorrect checkout")
+
+
+def check_live_configuration():
+    # The draft action loads both files from main, even on a retried run.
+    for path in ("release-please-config.json", MANIFEST):
+        result = subprocess.run(["gh", "api", f"repos/{REPO}/contents/{path}?ref=main",
+                                 "-H", "Accept: application/vnd.github.raw+json"],
+                                check=True, stdout=subprocess.PIPE)
+        if result.stdout != Path(path).read_bytes():
+            raise ValueError("Release configuration on main differs from the tested commit")
+
+
 def check_drafts():
     # Release Please scans pending merged PRs on live main, even when called for one push.
     sha, tag = release_target()
-    checkout = subprocess.run(["git", "rev-parse", "HEAD"], check=True, text=True, stdout=subprocess.PIPE)
-    if tag or sha != os.environ["RELEASE_SHA"] or checkout.stdout.strip() != sha:
+    verify_checkout(sha)
+    if tag or sha != os.environ["RELEASE_SHA"]:
         raise ValueError("Draft creation requires the tested push commit")
     packages = release_changes(sha)
     if not packages or packages != json.loads(os.environ["PLANNED_PACKAGES"]):
         raise ValueError("Draft packages disagree with the tested plan")
     number = merged_proposal(sha, packages)
+    check_pending_releases(number, packages, sha)
+
+
+def check_pending_releases(number, packages, sha):
     endpoint = f"repos/{REPO}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100"
     pending = subprocess.run([
         "gh", "api", "--paginate", endpoint, "--jq",
         '.[] | select(.merged_at and any(.labels[]; .name == "autorelease: pending")) | .number'
     ], check=True, text=True, stdout=subprocess.PIPE)
-    # A successful earlier attempt can already have cleared this PR's label.
     if set(pending.stdout.split()) - {str(number)}:
         raise ValueError("Another merged release PR is still pending")
+    check_live_configuration()
+    # A completed run can already have cleared this PR's label.
+    if not pending.stdout.strip():
+        for package in packages:
+            verify_tag(package["tag"], sha)
+            subprocess.run(["gh", "release", "view", package["tag"], "--repo", REPO,
+                            "--json", "tagName"], check=True)
 
 
 def files(archive):
@@ -215,21 +246,18 @@ def package_info(name, version):
 
 
 def gallery_download(name, version):
-    # Follow only the Gallery's documented package redirect. A CDN 404, a
-    # network error or a rate limit cannot establish that a version is absent.
-    path = f"/api/v2/package/{name}/{version}"
-    cdn_path = f"/packages/{name.lower()}.{version}.nupkg"
+    # A download request for a missing version can redirect to the latest older
+    # package. Only the exact Gallery metadata key can establish absence.
+    path = f"/api/v2/Packages(Id='{name}',Version='{version}')"
     with closing(HTTPSConnection("www.powershellgallery.com", timeout=45)) as connection:
         connection.request("GET", path)
         response = connection.getresponse()
         if response.status == 404:
             return None
-        if response.status == 200:
-            return response.read()
-        if response.status not in (301, 302, 303, 307, 308):
+        if response.status != 200:
             raise RuntimeError(f"Gallery returned HTTP {response.status}")
-        if response.getheader("Location") != "https://cdn.powershellgallery.com" + cdn_path:
-            raise ValueError("Unexpected Gallery redirect")
+    # Request the exact package from the fixed CDN. Never follow a redirect.
+    cdn_path = f"/packages/{name.lower()}.{version}.nupkg"
     with closing(HTTPSConnection("cdn.powershellgallery.com", timeout=45)) as connection:
         connection.request("GET", cdn_path)
         response = connection.getresponse()
@@ -266,7 +294,10 @@ def reconcile_asset(tag, asset, expected, allow_upload):
                             check=True, stdout=subprocess.PIPE)
     release = json.loads(result.stdout)
     draft = release["isDraft"]
-    if asset.name in {entry["name"] for entry in release["assets"]}:
+    attachments = [entry["name"] for entry in release["assets"]]
+    if attachments not in ([], [asset.name]):
+        raise ValueError("Unexpected release assets")
+    if attachments:
         # Compare the files, since timestamps may change on a recovery build.
         previous = subprocess.run(["gh", "release", "download", tag, "--repo", REPO,
                                    "-p", asset.name, "-O", "-"], check=True, stdout=subprocess.PIPE)
@@ -326,9 +357,9 @@ def deliver(mode, package):
     if mode not in ("prepare", "finish") or package != package_info(package["name"], package["version"]):
         raise ValueError("Inconsistent release inputs")
     sha = commit_sha(os.environ["RELEASE_SHA"])
-    checkout = subprocess.run(["git", "rev-parse", "HEAD"], check=True, text=True, stdout=subprocess.PIPE)
-    if checkout.stdout.strip() != sha:
-        raise ValueError("Incorrect checkout")
+    verify_checkout(sha)
+    if mode == "prepare" and package["name"] == "PSPreworkout" and os.path.lexists("dist/PSPreworkout"):
+        raise ValueError("Module extraction directory already exists")
     asset, expected = tested_asset(package)
     if mode == "finish":
         wait_for_gallery(package, expected)
