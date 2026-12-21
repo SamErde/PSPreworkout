@@ -25,6 +25,16 @@ class ReleaseTests(unittest.TestCase):
             new = {release.MODULE: module, release.SCRIPT: script}
             self.assertEqual([p["tag"] for p in release.changes(self.baseline, new)], expected)
 
+    def test_release_pr_has_matching_versions(self):
+        packages = release.changes(self.baseline, {release.MODULE: "2.2.1", release.SCRIPT: "0.6.1"})
+        pr = {"head": {"ref": "release-please--branches--main"}, "user": {"type": "Bot"},
+              "title": "chore: release main",
+              "body": "<summary>2.2.1</summary>\n<summary>script: 0.6.1</summary>"}
+        release.check_pr(pr, packages)
+        for changed in [{"body": ""}, {"user": {"type": "User"}}, {"head": {"ref": "feature"}}]:
+            with self.assertRaises(ValueError):
+                release.check_pr({**pr, **changed}, packages)
+
     def test_invalid_versions(self):
         for version in ["2.1.9", "2.2.01", "v2.2.1", "2.2.1-preview", "2.2.1.0"]:
             with self.assertRaises(ValueError):

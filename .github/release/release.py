@@ -56,6 +56,32 @@ def notes(text, version):
     return matches[0]
 
 
+def release_changes(sha):
+    current = json.loads(run("git", "show", f"{sha}:{MANIFEST}"))
+    # The migration PR introduces the manifest and can only open a proposal.
+    parent = run("git", "ls-tree", "--name-only", sha + "^", MANIFEST)
+    packages = changes(json.loads(run("git", "show", f"{sha}^:{MANIFEST}")), current) if parent else []
+    for item in packages:
+        notes(run("git", "show", f"{sha}:{item['log']}"), item["version"])
+    return packages
+
+
+def check_pr(pull, packages):
+    # The first parent of GitHub's synthetic merge is the target branch.
+    release_branch = pull["head"]["ref"] == "release-please--branches--main"
+    if not packages and not release_branch:
+        return
+    if not (packages and release_branch and pull["user"]["type"] == "Bot" and
+            pull["title"] == "chore: release main"):
+        raise ValueError("Only the Release Please PR may advance the version manifest")
+    # Release Please reads versions from its structured PR body when creating tags.
+    expected = sorted(("script: " if p["tag"].startswith("script-") else "") + p["version"]
+                      for p in packages)
+    summaries = re.findall(r"<summary>([^<]+)</summary>", pull.get("body") or "")
+    if sorted(summaries) != expected:
+        raise ValueError("Release Please PR summaries and version changes disagree")
+
+
 def plan():
     tag = os.environ.get("RETRY_TAG", "")
     if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
@@ -65,10 +91,7 @@ def plan():
     else:
         sha = os.environ["GITHUB_SHA"]
     subprocess.run(["git", "merge-base", "--is-ancestor", sha, "origin/main"], check=True)
-    current = json.loads(run("git", "show", f"{sha}:{MANIFEST}"))
-    # The migration PR introduces the manifest and can only open a proposal.
-    parent = run("git", "ls-tree", "--name-only", sha + "^", MANIFEST)
-    packages = changes(json.loads(run("git", "show", f"{sha}^:{MANIFEST}")), current) if parent else []
+    packages = release_changes(sha)
     if tag:
         packages = [p for p in packages if p["tag"] == tag]
         if not packages:
@@ -83,8 +106,6 @@ def plan():
                    p["user"]["login"] == os.environ["APP_SLUG"] + "[bot]" and
                    p["title"] == "chore: release main" for p in pulls):
             raise ValueError("Version changes must come from the App's merged release PR")
-        for item in packages:
-            notes(run("git", "show", f"{sha}:{item['log']}"), item["version"])
     output("sha", sha)
     output("packages", json.dumps(packages, separators=(",", ":")))
     print(f"Validated {sha}. Packages to publish: {packages}")
@@ -156,12 +177,16 @@ def deliver(mode, package):
                         "--latest=false" if script else "--latest=true",
                         "--notes-file", "-"], input=body, text=True, check=True)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
-        print(f"[{tag}]({release['url']}) · [Gallery](https://www.powershellgallery.com/packages/"
+        url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/tag/{tag}"
+        print(f"[{tag}]({url}) · [Gallery](https://www.powershellgallery.com/packages/"
               f"{name}/{version}) · `{sha}`", file=stream)
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "plan":
+    if sys.argv[1] == "check-pr":
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+        check_pr(event["pull_request"], release_changes("HEAD"))
+    elif sys.argv[1] == "plan":
         plan()
     elif sys.argv[1] in ("prepare", "finish"):
         deliver(sys.argv[1], json.loads(os.environ["PACKAGE"]))

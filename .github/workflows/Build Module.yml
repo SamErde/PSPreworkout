@@ -38,6 +38,7 @@ jobs:
       - name: ✅ Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           ref: ${{ inputs.release_sha || github.sha }}
           persist-credentials: false
 
@@ -45,6 +46,9 @@ jobs:
         run: |
           pwsh -NoProfile -File .github/release/Sync-Versions.ps1
           git diff --exit-code
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            python3 -B .github/release/release.py check-pr
+          fi
           python3 -B -m unittest discover -s .github/release -p 'test_*.py'
 
       - name: 🥾 Bootstrap
@@ -65,8 +69,8 @@ jobs:
         with:
           name: pester-results
           overwrite: true
-          path: .\src\Artifacts\testOutput
-          if-no-files-found: warn
+          path: src/Artifacts/testOutput/PesterTests.xml
+          if-no-files-found: error
 
       - name: 📦 Upload Build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
