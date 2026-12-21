@@ -11,18 +11,13 @@ param (
     [version]
     $CustomVersion,
 
-    # Publish the script
-    [Parameter(ParameterSetName = 'Build')]
-    [switch]
-    $Publish,
-
     # Destination for the generated standalone script
     [Parameter(ParameterSetName = 'Build')]
     [ValidateNotNullOrEmpty()]
     [string]
     $OutputPath,
 
-    # Return the ordered source files without building or publishing.
+    # Return the ordered source files without building.
     [Parameter(Mandatory, ParameterSetName = 'ListSourcePaths')]
     [switch]
     $ListSourcePaths
@@ -88,7 +83,8 @@ if ($ScriptInfoPattern.Matches($ScriptInfoContent).Count -ne 1) {
     throw "Expected one .VERSION declaration in '$ScriptInfoPath'."
 }
 
-$CurrentVersion = [version]$BannerMatches[0].Groups[1].Value
+# Metadata is synchronized from the release manifest. The banner is display text.
+$CurrentVersion = [version]$ScriptInfoPattern.Match($ScriptInfoContent).Value.Split()[-1]
 
 if ($CustomVersion) {
     $NewVersion = $CustomVersion
@@ -126,11 +122,3 @@ foreach ($SourcePath in $SourcePaths) {
 $GeneratedContent = ($GeneratedParts -join ($NewLine + $NewLine)) + $NewLine
 $Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [System.IO.File]::WriteAllText($OutputPath, $GeneratedContent, $Utf8NoBom)
-
-if ($Publish) {
-    if (-not $env:POWERSHELLGALLERY_KEY) {
-        throw 'POWERSHELLGALLERY_KEY environment variable is not set.'
-    }
-
-    Publish-Script -Path $OutputPath -NuGetApiKey $env:POWERSHELLGALLERY_KEY -ErrorAction Stop
-}

@@ -99,7 +99,7 @@
             IconUri      = 'https://raw.githubusercontent.com/SamErde/PSPreworkout/main/media/PSPreworkout-Animated-Logo-170.png'
 
             # ReleaseNotes of this module
-            ReleaseNotes = 'See https://github.com/SamErde/PSPreworkout/compare/v2.1.1...v2.2.0 for release notes.'
+            ReleaseNotes = 'See https://github.com/SamErde/PSPreworkout/releases/tag/v2.2.0 for release notes.'
 
             # Prerelease string of this module
             # Prerelease   = 'preview'

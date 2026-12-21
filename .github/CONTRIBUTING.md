@@ -35,52 +35,21 @@ set `$env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'` in `BeforeAll` before importing 
 module. For other manual development sessions, set this variable before invoking
 PSPreworkout commands.
 
-## Automated Module Manifest Updates
+## Contributing via pull requests
 
-When you add a new public function to the module, the build process and GitHub Actions workflows will
-automatically update the module manifest (`PSPreworkout.psd1`) to include:
+Open a PR against `main`. Its title becomes the squash commit. Use a Conventional Commit title
+such as `fix(cmdlet): handle missing repositories` or `feat: ✨ add an updater`. Place a breaking
+marker immediately before the colon, as in `feat!:`. Describe the migration in the PR.
+Use `fix` for user-facing security fixes and `ci` for workflow changes.
 
-- The function name in `FunctionsToExport`
-- Any aliases defined with `[Alias()]` attributes in `AliasesToExport`
+When adding commands, run `Invoke-Build -Task UpdateManifest -File ./src/PSPreworkout.build.ps1`
+and commit the updated function and alias exports. CI checks the committed manifest.
 
-Aliases should not be added to `FunctionsToExport`.
+Run `pwsh -File .github/release/Sync-Versions.ps1` after editing shared script sources.
+Commit generated changes in the same PR. Eligible branches in this repository receive an
+automatic correction. Contributors working from forks should run the command locally.
 
-### How It Works
-
-1. **During Build**: The `UpdateManifest` task in `PSPreworkout.build.ps1` scans all `.ps1` files in the
-   `Public` folder and automatically updates the manifest before testing and building.
-
-2. **On Pull Requests**: The "Validate Module Manifest" GitHub Actions workflow checks if any new functions
-   or aliases are missing from the manifest. If any are found, it will automatically commit an update to
-   your PR.
-
-### Adding a New Function
-
-1. Create your function file in `src/PSPreworkout/Public/YourFunction.ps1`
-2. Include any aliases using the `[Alias('alias1', 'alias2')]` attribute
-3. Commit and push your changes - the manifest will be updated automatically!
-
-Example:
-
-```powershell
-function Get-MyNewFunction {
-    [CmdletBinding()]
-    [Alias('gmf', 'Get-MyFunc')]
-    param()
-
-    # Your function code here
-}
-```
-
-No manual manifest editing required! The automation will detect `Get-MyNewFunction`, `gmf`, and
-`Get-MyFunc` and add them to the appropriate sections of the manifest.
-
-## Contributing via Pull Requests
-
-Please do not submit changes directly to the main branch. Create a fork of the project and use the
-`prerelease` branch as your target when submitting a pull request. If you have questions about how to
-do that, I would be more than happy to walk you through the steps over in the
-[discussions](https://github.com/SamErde/PSPreworkout/discussions)!
+Leave version bumps and tags to the [release workflow](RELEASING.md).
 
 ## Code of Conduct
 
@@ -88,4 +57,4 @@ This project has a [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Licensing
 
-See the [LICENSE](LICENSE) file for our project's licensing.
+See the [LICENSE](../LICENSE) file for our project's licensing.

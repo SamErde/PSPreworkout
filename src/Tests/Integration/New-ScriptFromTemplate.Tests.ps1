@@ -25,7 +25,7 @@ $Parameters = @{
     }
 
     It 'honors WhatIf and generates a script from the <Layout> module' -ForEach @(
-        @{ Layout = 'Gallery'; Definition = 'New-ScriptFromTemplate.ps1' }
+        @{ Layout = 'Source'; Definition = 'New-ScriptFromTemplate.ps1' }
         @{ Layout = 'ZIP'; Definition = 'PSPreworkout.psm1' }
     ) {
         $ModuleRoot = Join-Path -Path $SourceRoot -ChildPath 'PSPreworkout'
