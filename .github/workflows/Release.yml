@@ -1,0 +1,215 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/Release.yml
+      - release-please-config.json
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Recover one existing release tag (vX.Y.Z or script-vX.Y.Z) from main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: false
+  queue: max
+env:
+  PSPREWORKOUT_DISABLE_TELEMETRY: '1'
+
+jobs:
+  # Verify the installation on owner-authored setup PRs, without checking out
+  # PR code, requesting a write token, or entering the publishing environment.
+  preflight:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Audit runner network activity
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Request a scoped App token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-issues: read
+      - name: Verify repository access
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha
+          gh api "repos/$GITHUB_REPOSITORY/pulls?per_page=1" --silent
+          gh api "repos/$GITHUB_REPOSITORY/labels?per_page=1" --silent
+      - name: Report live Gallery versions
+        shell: pwsh
+        run: |
+          foreach ($Name in 'PSPreworkout', 'Update-AllTheThings') {
+              $Package = Find-PSResource -Name $Name -Repository PSGallery -ErrorAction Stop
+              if (-not $Package) { throw "Missing Gallery package $Name" }
+              "$Name $($Package.Version)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
+
+  plan:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'SamErde/PSPreworkout'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      packages: ${{ steps.plan.outputs.packages }}
+    steps:
+      - name: Audit runner network activity
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Check out the release inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Request a scoped App token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # Recovery only reads the PR associated with the verified commit.
+          permission-contents: ${{ github.event_name == 'push' && 'write' || '' }}
+          permission-pull-requests: ${{ github.event_name == 'push' && 'write' || 'read' }}
+      - name: Validate release provenance and versions
+        id: plan
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          RETRY_TAG: ${{ inputs.tag }}
+        run: python3 .github/release/release.py plan
+      - name: Maintain one release PR for both packages
+        if: steps.plan.outputs.packages == '[]' && github.event_name == 'push'
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ steps.app.outputs.token }}
+          target-branch: main
+          skip-github-release: true
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.packages != '[]'
+    uses: ./.github/workflows/Build Module.yml
+    with:
+      release_sha: ${{ needs.plan.outputs.sha }}
+
+  drafts:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Audit runner network activity
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Check out the release inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Request a scoped App token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        if: github.event_name == 'push'
+        id: app
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # Draft creation also comments on the merged PR and swaps its labels.
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Recheck the tested proposal before draft creation
+        if: github.event_name == 'push'
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PLANNED_PACKAGES: ${{ needs.plan.outputs.packages }}
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+        run: python3 .github/release/release.py check-drafts
+      - name: Tag the merged PR and create drafts only
+        if: github.event_name == 'push'
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ steps.app.outputs.token }}
+          target-branch: main
+          skip-github-pull-request: true
+
+  publish:
+    # The manifest diff survives retries even after Release Please has cleared
+    # its pending label. The delivery step separately verifies the exact tag.
+    needs: [plan, drafts]
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.plan.outputs.packages) }}
+    name: Publish ${{ matrix.package.tag }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: psgallery
+    permissions:
+      contents: write
+    env:
+      PACKAGE: ${{ toJSON(matrix.package) }}
+      RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+    steps:
+      - name: Audit runner network activity
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Check out the release inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - name: Download the tested module ZIP
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.package.name == 'PSPreworkout'
+        with:
+          name: zip-archive
+          path: dist
+      - name: Verify tag, reconcile draft assets and check Gallery
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release/release.py prepare
+      - name: Publish the verified payload if missing
+        if: steps.prepare.outputs.upload == 'true'
+        shell: pwsh
+        env:
+          PS_GALLERY_KEY: ${{ secrets.POWERSHELLGALLERY_KEY }}
+        run: |
+          if (-not $env:PS_GALLERY_KEY) { throw 'Missing POWERSHELLGALLERY_KEY in psgallery.' }
+          $Package = $env:PACKAGE | ConvertFrom-Json
+          $Options = @{ Repository = 'PSGallery'; NuGetApiKey = $env:PS_GALLERY_KEY; ErrorAction = 'Stop' }
+          if ($Package.name -eq 'PSPreworkout') {
+              $Path = "./dist/PSPreworkout"
+              Expand-Archive -LiteralPath "./dist/PSPreworkout-$($Package.version).zip" -DestinationPath $Path
+              Publish-Module -Path $Path @Options
+          } elseif ($Package.name -eq 'Update-AllTheThings') {
+              Publish-Script -Path ./Scripts/Update-AllTheThings.ps1 @Options
+          } else {
+              throw 'Unexpected package.'
+          }
+      - name: Verify Gallery contents and make the GitHub Release public
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release/release.py finish

@@ -1,20 +1,13 @@
 name: 👷 Build Module
 on:
   pull_request:
-    branches:
-      - main
-      - prerelease
-    paths:
-      - "src/PSPreworkout/**"
-      - "src/Tests/**"
-      - "src/PSPreworkout.build.ps1"
-      - "src/Sync-ManifestExport.ps1"
-      - ".github/workflows/Validate Module Manifest.yml"
-      - "src/PSPreworkout.Settings.ps1"
-      - "src/PSScriptAnalyzerSettings.psd1"
-      - "Scripts/Update-AllTheThings*"
-      - ".github/workflows/Build Module.yml"
-
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  workflow_call:
+    inputs:
+      release_sha:
+        type: string
+        required: true
   workflow_dispatch:
 
 permissions:
@@ -24,7 +17,7 @@ permissions:
 # older in-progress run. Defined at workflow level so the compatibility matrix legs don't
 # cancel each other, which a shared job-level group would do.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: module-build-${{ inputs.release_sha || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # Keep all build, test and documentation sessions out of usage analytics.
@@ -36,8 +29,6 @@ jobs:
     name: 🧪 Run Tests and Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # strategy:
-    #  fail-fast: false
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
@@ -48,29 +39,51 @@ jobs:
       - name: ✅ Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
+          ref: ${{ inputs.release_sha || github.sha }}
           persist-credentials: false
+
+      - name: Validate the merged release inputs
+        run: |
+          pwsh -NoProfile -File .github/release/Sync-Versions.ps1
+          git diff --exit-code
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            python3 -B .github/release/release.py check-pr
+          fi
+          python3 -B -m unittest discover -s .github/release -p 'test_*.py'
 
       - name: 🥾 Bootstrap
         shell: pwsh
         run: .\src\actions_bootstrap.ps1
 
       - name: 👷 Test and Build
+        id: build
         shell: pwsh
         run: Invoke-Build -File .\src\PSPreworkout.build.ps1
 
+      - name: Verify staged package and committed exports
+        run: |
+          git diff --exit-code -- src/PSPreworkout/PSPreworkout.psd1
+          pwsh -NoProfile -File .github/release/Test-Archive.ps1
+
       - name: 🧪 Upload Pester Results
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pester-results
-          path: .\src\Artifacts\testOutput
-          if-no-files-found: warn
+          overwrite: true
+          path: |
+            src/Artifacts/testOutput/PesterTests.xml
+            src/Artifacts/ccReport/CodeCoverage.xml
+          if-no-files-found: error
 
       - name: 📦 Upload Build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zip-archive
-          path: .\src\Archive
-          if-no-files-found: warn
+          path: src/Archive/*.zip
+          if-no-files-found: error
+          overwrite: true
 
   compatibility-test:
     name: 🧪 Update-AllTheThings (${{ matrix.name }})
@@ -99,6 +112,7 @@ jobs:
       - name: ✅ Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.release_sha || github.sha }}
           persist-credentials: false
 
       - name: 🧪 Run focused compatibility tests

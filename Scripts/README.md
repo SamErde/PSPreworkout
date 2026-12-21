@@ -1,11 +1,15 @@
-# Scripts
+# Update-AllTheThings
 
-This directory contains public scripts from **PSPreworkout** that may also be published separately to the PowerShell Gallery.
+[View the development script](Update-AllTheThings.ps1) or install the published version from the
+[PowerShell Gallery](https://www.powershellgallery.com/packages/Update-AllTheThings).
 
-## Update-AllTheThings
+Change the module sources or the script metadata template, then run the following from the repository root.
 
-- Build: Run `Update-AllTheThings_Build.ps1`
-- Script Metadata: `Update-AllTheThings_ScriptInfo.ps1`
-- Script to Publish: **Update-AllTheThings.ps1**
-- Publish: Pushing a `script-v*.*.*` tag triggers the GitHub Actions workflow that validates
-  and publishes `Update-AllTheThings.ps1` to the PowerShell Gallery.
+```powershell
+pwsh -File .github/release/Sync-Versions.ps1
+```
+
+Commit the generated script alongside its sources. Run `./Scripts/Update-AllTheThings_Build.ps1 -ListSourcePaths`
+to see the ordered inputs. The builder supports local test versions and never publishes.
+
+See [release instructions](../.github/RELEASING.md) and the [script changelog](CHANGELOG.md).

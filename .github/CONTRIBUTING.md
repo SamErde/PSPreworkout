@@ -74,16 +74,24 @@ example, `Get-MyNewFunction` belongs in `FunctionsToExport`. The aliases `gmf`
 and `Get-MyFunc` belong in `AliasesToExport`.
 
 The default build and standalone `Build` task also update the local manifest.
-Pull request builds do not commit changes. Maintainers can manually run
+Pull request builds fail if exports need repair. Maintainers can manually run
 **Validate Module Manifest** in GitHub Actions to check the selected branch
 and commit just the manifest if needed.
 
-## Contributing via Pull Requests
+## Contributing via pull requests
 
-Please do not submit changes directly to the main branch. Create a fork of the project and use the
-`prerelease` branch as your target when submitting a pull request. If you have questions about how to
-do that, I would be more than happy to walk you through the steps over in the
-[discussions](https://github.com/SamErde/PSPreworkout/discussions)!
+Open a PR against `main`. Its title becomes the squash commit. Use a Conventional Commit title
+such as `fix(cmdlet): handle missing repositories` or `feat: ✨ add an updater`. Place a breaking
+marker immediately before the colon, as in `feat!:`. Describe the migration in the PR.
+Use `fix` for user-facing security fixes and `ci` for workflow changes.
+
+Run `pwsh -File .github/release/Sync-Versions.ps1` after editing shared script sources.
+Use `-WhatIf` to preview the update. Restore any deleted generated files first.
+Commit generated changes in the same PR. For a same-repository contribution,
+automation can correct the standalone script if the branch has not moved.
+Run the command locally for forks and changes to other synchronized files.
+
+Leave version bumps and tags to the [release workflow](RELEASING.md).
 
 ## Code of Conduct
 
@@ -91,4 +99,4 @@ This project has a [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Licensing
 
-See the [LICENSE](LICENSE) file for our project's licensing.
+See the [LICENSE](../LICENSE) file for our project's licensing.

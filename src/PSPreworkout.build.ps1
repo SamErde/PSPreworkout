@@ -508,7 +508,7 @@ Add-BuildTask Build {
 
     Write-Build Gray '        Merging Public and Private functions to one module file...'
     $scriptContent = [System.Text.StringBuilder]::new()
-    $powerShellScripts = Get-ChildItem -Path $script:ArtifactsPath -Recurse | Where-Object { $_.Name -match '^*.ps1$' }
+    $powerShellScripts = Get-ChildItem -Path $script:ArtifactsPath -Recurse -File -Filter '*.ps1' | Sort-Object FullName
     foreach ($script in $powerShellScripts) {
         $null = $scriptContent.Append((Get-Content -Path $script.FullName -Raw))
         $null = $scriptContent.AppendLine('')
@@ -588,30 +588,14 @@ Add-BuildTask Archive {
 
     $null = New-Item -Path $archivePath -ItemType Directory -Force
 
-    $zipFileNameArchive = '{0}_{1}_{2}.{3}.zip' -f $script:ModuleName, $script:ModuleVersion, ([DateTime]::UtcNow.ToString('yyyyMMdd')), ([DateTime]::UtcNow.ToString('hhmmss'))
-    $zipFileArchive = Join-Path -Path $archivePath -ChildPath $zipFileNameArchive
-
-
-    if ($PSEdition -eq 'Desktop' -or $IsWindows) {
-        Add-Type -AssemblyName 'System.IO.Compression.FileSystem'
+    # Keep reports and build-only files out of both distribution channels.
+    $stage = Join-Path $archivePath $script:ModuleName
+    $null = New-Item $stage -ItemType Directory
+    foreach ($item in @('PSPreworkout.psd1', 'PSPreworkout.psm1', 'PSPreworkout.Format.ps1xml', 'Resources', 'en-US')) {
+        Copy-Item -LiteralPath (Join-Path $script:ArtifactsPath $item) -Destination $stage -Recurse -ErrorAction Stop
     }
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($script:ArtifactsPath, $zipFileArchive)
-    Write-Build Green '        ...Archive Complete!'
-
-
-    Write-Build White '        Creating release artifacts...'
-    $releasePath = Join-Path -Path $BuildRoot -ChildPath 'Release' ; [void]$releasePath
-    #$zipFileNameRelease = '{0}.zip' -f $script:ModuleName
-    #$zipFileRelease = Join-Path -Path $script:ArtifactsPath -ChildPath $zipFileNameRelease
-
-    #region SDE
-    #$ReleaseFolder = Join-Path -Path $PSScriptRoot -ChildPath '..\Release'
-    #$ArtifactsFolder = Resolve-Path (Join-Path -Path $PSScriptRoot -ChildPath 'Artifacts')
-    #$ExternalHelpFolder = Get-ChildItem -Directory -Path (Join-Path -Path $PSScriptRoot -ChildPath '..\docs') | Select-Object -ExpandProperty FullName
-
-    #Copy-Item -Path $ArtifactsFolder\* -Destination "$ReleaseFolder" -Recurse -Exclude @('ccReport', 'en-US', 'testOutput', 'Release', 'PSPreworkout.zip') -Force
-    #Copy-Item -Path $ExternalHelpFolder -Destination $ReleaseFolder -Recurse -Force
-    #[System.IO.Compression.ZipFile]::CreateFromDirectory($ReleaseFolder, $zipFileRelease)
-    Write-Build Green '        ...Archive Complete!'
-    #endregion SDE
-} #Archive
+    $zip = Join-Path $archivePath "$($script:ModuleName)-$($script:ModuleVersion).zip"
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
+    Write-Build Green "        Archived $zip"
+}
