@@ -81,6 +81,9 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # Recovery only reads the PR associated with the verified commit.
+          permission-contents: ${{ github.event_name == 'push' && 'write' || '' }}
+          permission-pull-requests: ${{ github.event_name == 'push' && 'write' || 'read' }}
       - name: Validate release provenance and versions
         id: plan
         env:
@@ -117,6 +120,9 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # Draft creation also comments on the merged PR and swaps its labels.
+          permission-contents: write
+          permission-pull-requests: write
       - name: Tag the merged PR and create drafts only
         if: github.event_name == 'push'
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4

@@ -86,8 +86,10 @@ marker immediately before the colon, as in `feat!:`. Describe the migration in t
 Use `fix` for user-facing security fixes and `ci` for workflow changes.
 
 Run `pwsh -File .github/release/Sync-Versions.ps1` after editing shared script sources.
-Commit generated changes in the same PR. Eligible branches in this repository receive an
-automatic correction. Contributors working from forks should run the command locally.
+Use `-WhatIf` to preview the update. Restore any deleted generated files first.
+Commit generated changes in the same PR. For a same-repository contribution,
+automation can correct the standalone script if the branch has not moved.
+Run the command locally for forks and changes to other synchronized files.
 
 Leave version bumps and tags to the [release workflow](RELEASING.md).
 

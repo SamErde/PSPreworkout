@@ -81,17 +81,18 @@ jobs:
           BRANCH: ${{ github.head_ref }}
           EXPECTED: ${{ github.event.pull_request.head.sha }}
         run: |
-          jq -e '
-            type == "array" and length > 0 and length <= 5 and
+          jq -se '
+            select(length == 1) | .[0] |
+            select(type == "array" and length > 0 and length <= 5 and
+            (unique_by(.path) | length) == length and
             all(.[]; (keys == ["contents","path"]) and (.contents | type == "string") and
               (.path == "Scripts/Update-AllTheThings.ps1" or
                 (env.BRANCH == "release-please--branches--main" and
                   (.path == "Scripts/Update-AllTheThings_ScriptInfo.ps1" or
                    .path == "src/PSPreworkout/Public/Update-AllTheThings.ps1" or
                    .path == "src/PSPreworkout/PSPreworkout.psd1" or
-                   .path == "docs/Update-AllTheThings.md"))))
-          ' changes.json
-          jq '{
+                   .path == "docs/Update-AllTheThings.md"))))) |
+          {
             query: "mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{url}}}",
             variables:{input:{
               branch:{repositoryNameWithOwner:env.GITHUB_REPOSITORY,branchName:env.BRANCH},
