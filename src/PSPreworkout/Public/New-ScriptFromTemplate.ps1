@@ -138,7 +138,15 @@ function New-ScriptFromTemplate {
     # Create the function builder string builder and function body string.
     $FunctionBuilder = [System.Text.StringBuilder]::New()
     try {
-        $FunctionBody = Get-Content -Path "$PSScriptRoot\..\Resources\ScriptTemplate.txt" -Raw -ErrorAction Stop
+        # The function lives under Public in source and in the root .psm1 in release ZIPs.
+        $ModuleRoot = if ($MyInvocation.MyCommand.Module) {
+            $MyInvocation.MyCommand.Module.ModuleBase
+        } else {
+            # Standalone dot-sourcing has no module metadata.
+            Split-Path -Path $PSScriptRoot -Parent
+        }
+        $TemplatePath = Join-Path -Path $ModuleRoot -ChildPath 'Resources/ScriptTemplate.txt'
+        $FunctionBody = Get-Content -LiteralPath $TemplatePath -Raw -ErrorAction Stop
     } catch {
         throw "Failed to read script template: $_"
     }
