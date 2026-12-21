@@ -35,45 +35,48 @@ set `$env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'` in `BeforeAll` before importing 
 module. For other manual development sessions, set this variable before invoking
 PSPreworkout commands.
 
-## Automated Module Manifest Updates
+## Updating module exports
 
-When you add a new public function to the module, the build process and GitHub Actions workflows will
-automatically update the module manifest (`PSPreworkout.psd1`) to include:
-
-- The function name in `FunctionsToExport`
-- Any aliases defined with `[Alias()]` attributes in `AliasesToExport`
-
-Aliases should not be added to `FunctionsToExport`.
-
-### How It Works
-
-1. **During Build**: The `UpdateManifest` task in `PSPreworkout.build.ps1` scans all `.ps1` files in the
-   `Public` folder and automatically updates the manifest before testing and building.
-
-2. **On Pull Requests**: The "Validate Module Manifest" GitHub Actions workflow checks if any new functions
-   or aliases are missing from the manifest. If any are found, it will automatically commit an update to
-   your PR.
-
-### Adding a New Function
-
-1. Create your function file in `src/PSPreworkout/Public/YourFunction.ps1`
-2. Include any aliases using the `[Alias('alias1', 'alias2')]` attribute
-3. Commit and push your changes - the manifest will be updated automatically!
-
-Example:
+Put each public function in its own file under `src/PSPreworkout/Public`.
+Subfolders are supported. This example shows the exports for
+`Get-MyNewFunction.ps1`. Include comment-based help with a synopsis, description
+and examples in your real function.
 
 ```powershell
 function Get-MyNewFunction {
     [CmdletBinding()]
     [Alias('gmf', 'Get-MyFunc')]
     param()
-
-    # Your function code here
 }
 ```
 
-No manual manifest editing required! The automation will detect `Get-MyNewFunction`, `gmf`, and
-`Get-MyFunc` and add them to the appropriate sections of the manifest.
+The development loader exports public file basenames. Each file must declare
+one matching top-level function. Declare command aliases on that function.
+Parameter aliases and nested or private helpers stay out of the manifest.
+
+The check reads declarations without running your code. Conflicting names,
+conditional definitions and direct alias commands fail validation. Avoid
+changing exports at runtime. The check cannot resolve indirect calls or
+computed paths.
+
+After adding, renaming or removing a function or command alias, run these
+commands from the repository root. The first script reports any differences.
+The Invoke-Build task applies the changes.
+
+```powershell
+$env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'
+./src/Sync-ManifestExport.ps1 -ManifestPath ./src/PSPreworkout/PSPreworkout.psd1
+Invoke-Build -Task UpdateManifest -File ./src/PSPreworkout.build.ps1
+```
+
+Review the diff and commit `PSPreworkout.psd1` with your source changes. In the
+example, `Get-MyNewFunction` belongs in `FunctionsToExport`. The aliases `gmf`
+and `Get-MyFunc` belong in `AliasesToExport`.
+
+The default build and standalone `Build` task also update the local manifest.
+Pull request builds do not commit changes. Maintainers can manually run
+**Validate Module Manifest** in GitHub Actions to check the selected branch
+and commit just the manifest if needed.
 
 ## Contributing via Pull Requests
 

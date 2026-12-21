@@ -162,85 +162,21 @@ Add-BuildTask ValidateRequirements {
     Write-Build Green '      ...Verification Complete!'
 } #ValidateRequirements
 
-# Updates the array for FunctionsToExport in the module manifest
-# <https://github.com/techthoughts2/Catesta/issues/97>
-
-# Synopsis: Update module manifest with public functions and aliases
-Add-BuildTask UpdateManifest -Before TestModuleManifest {
-    Write-Build White '      Updating module manifest with public functions and aliases...'
-
-    # Get all public functions
-    $publicFunctions = Get-ChildItem -Path "$script:ModuleSourcePath\Public\*.ps1" -ErrorAction SilentlyContinue |
-        ForEach-Object {
-            $content = Get-Content -Path $_.FullName -Raw
-            # Extract function name from 'function FunctionName {' pattern
-            if ($content -match 'function\s+([a-zA-Z][\w-]*)\s*\{') {
-                $matches[1]
-            }
-        } | Sort-Object
-
-    if (-not $publicFunctions) {
-        Write-Build Yellow '      No public functions found in Public folder.'
-        return
+# Synopsis: Reconcile public functions and command aliases before imports or a standalone build
+Add-BuildTask UpdateManifest -Before TestModuleManifest, AssetCopy {
+    $result = & "$BuildRoot/Sync-ManifestExport.ps1" -ManifestPath $script:ModuleManifestFile -Apply
+    if ($result.NeedsUpdate -and -not $result.Applied) {
+        throw 'Manifest update was skipped. Cannot build with stale exports.'
     }
-
-    Write-Build Gray "      Found $($publicFunctions.Count) public functions"
-
-    # Get command aliases declared on public functions. Parameter aliases are not module aliases.
-    $aliases = Get-ChildItem -Path "$script:ModuleSourcePath\Public\*.ps1" -ErrorAction SilentlyContinue |
-        ForEach-Object {
-            $tokens = $null
-            $parseErrors = $null
-            $ast = [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$parseErrors)
-            if ($parseErrors) {
-                throw "Unable to parse $($_.FullName): $($parseErrors[0].Message)"
-            }
-
-            $functionAsts = $ast.FindAll({
-                    param($Node)
-                    $Node -is [System.Management.Automation.Language.FunctionDefinitionAst]
-                }, $true)
-
-            foreach ($functionAst in $functionAsts) {
-                foreach ($attribute in $functionAst.Body.ParamBlock.Attributes) {
-                    if ($attribute.TypeName.FullName -eq 'Alias') {
-                        foreach ($argument in $attribute.PositionalArguments) {
-                            if ($argument -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
-                                $argument.Value
-                            }
-                        }
-                    }
-                }
-            }
-        } | Sort-Object -Unique
-
-    Write-Build Gray "      Found $($aliases.Count) unique aliases in public functions"
-
-    # Read the manifest file
-    $manifestPath = $script:ModuleManifestFile
-    $manifestContent = Get-Content -Path $manifestPath -Raw
-    $originalManifestContent = $manifestContent
-
-    # Update FunctionsToExport with command functions only. Aliases belong in AliasesToExport.
-    $functionsToExportPattern = '(?ms)(FunctionsToExport\s*=\s*@\().*?(\s*\))'
-    $functionsToExportArray = ($publicFunctions | Sort-Object -Unique | ForEach-Object { "'$_'" }) -join ",`n        "
-    $newFunctionsToExport = "`$1`n        $functionsToExportArray`n    )"
-    $manifestContent = $manifestContent -replace $functionsToExportPattern, $newFunctionsToExport
-
-    # Update AliasesToExport
-    if ($aliases) {
-        $aliasesArray = ($aliases | ForEach-Object { "'$_'" }) -join ",`n        "
-        $aliasesToExportPattern = '(?ms)(AliasesToExport\s*=\s*@\().*?(\s*\))'
-        $newAliasesToExport = "`$1`n        $aliasesArray`n    )"
-        $manifestContent = $manifestContent -replace $aliasesToExportPattern, $newAliasesToExport
+    # Markdown help must use the repaired list even when Enter-Build read a stale manifest.
+    $script:FunctionsToExport = $result.FunctionsToExport
+    foreach ($change in $result.Changes) {
+        Write-Build Gray "      $change"
     }
-
-    if ($manifestContent -ne $originalManifestContent) {
-        # Write the updated manifest
-        $manifestContent | Out-File -FilePath $manifestPath -Encoding utf8 -NoNewline
-        Write-Build Green '      ...Module manifest updated successfully!'
+    if ($result.Applied) {
+        Write-Build Green '      Module manifest updated.'
     } else {
-        Write-Build Green '      ...Module manifest already up to date!'
+        Write-Build Green '      Module manifest already up to date.'
     }
 }
 
