@@ -362,9 +362,10 @@ Describe 'Get-ModulesWithUpdate' {
             $Result | Should -Not -BeNullOrEmpty
         }
 
-        It 'Should accept multiple module names' {
+        It 'Should return updates sorted by name for an array of module names' {
             $Result = Get-ModulesWithUpdate -Name @('TestModule', 'PreReleaseModule')
             $Result.Count | Should -Be 2
+            $Result.Name | Should -Be @('PreReleaseModule', 'TestModule')
         }
 
         It 'Should handle empty results gracefully' {
@@ -374,6 +375,26 @@ Describe 'Get-ModulesWithUpdate' {
 
             $Result = Get-ModulesWithUpdate -Name 'NonExistentModule'
             $Result | Should -BeNullOrEmpty
+        }
+    }
+
+    Context 'Pipeline input' {
+        It 'Should return each update once in pipeline order' {
+            $Result = @('TestModule', 'PreReleaseModule' | Get-ModulesWithUpdate)
+
+            $Result.Name | Should -Be @('TestModule', 'PreReleaseModule')
+        }
+
+        It 'Should skip a current module without replaying earlier updates' {
+            $Result = @('TestModule', 'FourPartVersion', 'PreReleaseModule' | Get-ModulesWithUpdate)
+
+            $Result.Name | Should -Be @('TestModule', 'PreReleaseModule')
+        }
+
+        It 'Should return one update per repeated input with PassThru' {
+            $Result = @('TestModule', 'TestModule' | Get-ModulesWithUpdate -PassThru)
+
+            $Result.Name | Should -Be @('TestModule', 'TestModule')
         }
     }
 
