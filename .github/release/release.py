@@ -1,6 +1,4 @@
 """Validate the merged release, attach tested assets, and reconcile a retry."""
-from contextlib import closing
-from http.client import HTTPSConnection
 import io
 import json
 import os
@@ -248,27 +246,27 @@ def package_info(name, version):
 def gallery_download(name, version):
     # A download request for a missing version can redirect to the latest older
     # package. Only the exact Gallery metadata key can establish absence.
-    path = f"/api/v2/Packages(Id='{name}',Version='{version}')"
-    with closing(HTTPSConnection("www.powershellgallery.com", timeout=45)) as connection:
-        connection.request("GET", path)
-        response = connection.getresponse()
-        if response.status == 404:
+    package_info(name, version)
+    metadata = f"https://www.powershellgallery.com/api/v2/Packages(Id='{name}',Version='{version}')"
+    package = f"https://cdn.powershellgallery.com/packages/{name.lower()}.{version}.nupkg"
+    for url in (metadata, package):
+        # Use the runner's proxy and CA settings. Ignore curlrc and never follow redirects.
+        response = subprocess.run(["curl", "--disable", "--proto", "=https", "--silent",
+                                   "--show-error", "--max-time", "45", "--write-out",
+                                   r"\n%{http_code}", "--url", url], check=True, stdout=subprocess.PIPE)
+        data, separator, status = response.stdout.rpartition(b"\n")
+        if not separator:
+            raise RuntimeError("Missing Gallery response status")
+        if url == metadata and status == b"404":
             return None
-        if response.status != 200:
-            raise RuntimeError(f"Gallery returned HTTP {response.status}")
-    # Request the exact package from the fixed CDN. Never follow a redirect.
-    cdn_path = f"/packages/{name.lower()}.{version}.nupkg"
-    with closing(HTTPSConnection("cdn.powershellgallery.com", timeout=45)) as connection:
-        connection.request("GET", cdn_path)
-        response = connection.getresponse()
-        if response.status != 200:
-            raise RuntimeError(f"Gallery CDN returned HTTP {response.status}")
-        return response.read()
+        if status != b"200":
+            source = "Gallery" if url == metadata else "Gallery CDN"
+            raise RuntimeError(f"{source} returned HTTP {status.decode('ascii')}")
+    return data
 
 
 def gallery_matches(package, expected):
-    product = package_info(package["name"], package["version"])
-    data = gallery_download(product["name"], product["version"])
+    data = gallery_download(package["name"], package["version"])
     if data is None:
         return False
     published = files(io.BytesIO(data))

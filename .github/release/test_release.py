@@ -3,7 +3,6 @@ from contextlib import chdir
 import io
 import json
 from pathlib import Path
-from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
@@ -67,8 +66,8 @@ class ReleaseTests(unittest.TestCase):
                 release.notes(invalid, "2.2.1")
 
     @staticmethod
-    def response(status, data=b"", location=None):
-        return Mock(status=status, read=Mock(return_value=data), getheader=Mock(return_value=location))
+    def response(status, data=b""):
+        return Mock(stdout=data + b"\n" + str(status).encode("ascii"))
 
     @staticmethod
     def archive(payload):
@@ -78,9 +77,8 @@ class ReleaseTests(unittest.TestCase):
                 z.writestr(name, data)
         return buffer.getvalue()
 
-    @patch("release.HTTPSConnection")
-    def test_confirmed_absence_only(self, connect):
-        fetch = connect.return_value.getresponse
+    @patch("release.subprocess.run")
+    def test_confirmed_absence_only(self, fetch):
         fetch.return_value = self.response(404)
         self.assertFalse(release.gallery_matches(self.script, self.payload))
         for code in (403, 429, 503):
@@ -94,15 +92,16 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             release.gallery_matches(self.script, self.payload)
 
-    @patch("release.HTTPSConnection")
+    @patch("release.subprocess.run")
     def test_verify_existing_payload(self, connect):
         archive = self.archive({**self.payload, "Update-AllTheThings.nuspec": b"package metadata"})
         response = self.response(200, archive)
-        connect.return_value.getresponse.side_effect = [
+        connect.side_effect = [
             self.response(200), response, self.response(200), response]
         self.assertTrue(release.gallery_matches(self.script, self.payload))
-        self.assertEqual([call.args[0] for call in connect.call_args_list],
-                         ["www.powershellgallery.com", "cdn.powershellgallery.com"])
+        self.assertEqual([call.args[0][-1] for call in connect.call_args_list], [
+            "https://www.powershellgallery.com/api/v2/Packages(Id='Update-AllTheThings',Version='0.6.1')",
+            "https://cdn.powershellgallery.com/packages/update-allthethings.0.6.1.nupkg"])
         with self.assertRaises(ValueError):
             release.gallery_matches(self.script, {"Update-AllTheThings.ps1": b"different"})
 
@@ -110,18 +109,17 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.Path.read_bytes", return_value=b"tested script")
     @patch("release.subprocess.run")
     def test_moved_tag_fails_before_upload(self, command, read):
-        command.side_effect = [CompletedProcess([], 0, self.sha),
-                               CompletedProcess([], 0, '{"object":{"type":"commit","sha":"moved"}}')]
+        command.side_effect = [Mock(stdout=self.sha),
+                               Mock(stdout='{"object":{"type":"commit","sha":"moved"}}')]
         with self.assertRaisesRegex(ValueError, "tag"):
             release.deliver("prepare", self.package)
 
     @patch.dict("os.environ", {**event, "RELEASE_SHA": sha})
     @patch("release.Path.read_bytes", return_value=b"tested script")
-    @patch("release.HTTPSConnection")
     @patch("release.subprocess.run")
-    def test_existing_asset_and_package_skip_upload(self, command, connect, read):
-        connect.return_value.getresponse.return_value = self.response(200, self.archive(self.payload))
-        command.side_effect = self.release_results(b"tested script")
+    def test_existing_asset_and_package_skip_upload(self, command, read):
+        command.side_effect = self.release_results(b"tested script") + [
+            self.response(200), self.response(200, self.archive(self.payload))]
         with TemporaryDirectory() as tmp, patch.dict("os.environ", {"GITHUB_OUTPUT": tmp + "/output"}):
             release.deliver("prepare", self.package)
             self.assertEqual(Path(tmp, "output").read_text().strip(), "upload=false")
@@ -143,12 +141,12 @@ class ReleaseTests(unittest.TestCase):
         for manifest in ['{"Scripts":"0.6.0"}', '{"Scripts":"0.6.1","src/PSPreworkout":"2.2.0"}',
                          '{"Scripts":"0.6.0","Scripts":"0.6.0","src/PSPreworkout":"2.2.0"}']:
             with self.subTest(manifest=manifest):
-                command.side_effect = [CompletedProcess([], 0, manifest), CompletedProcess([], 0, "")]
+                command.side_effect = [Mock(stdout=manifest), Mock(stdout="")]
                 with self.assertRaises(ValueError):
                     release.release_changes("a" * 40)
 
     def plan_results(self, pull):
-        return [CompletedProcess([], 0, value) for value in (
+        return [Mock(stdout=value) for value in (
             "", '{"src/PSPreworkout":"2.2.1","Scripts":"0.6.1"}', ".release-please-manifest.json",
             '{"src/PSPreworkout":"2.2.0","Scripts":"0.6.0"}', "## 2.2.1\nFix", "## 0.6.1\nFix",
             json.dumps([pull]))]
@@ -169,38 +167,38 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.subprocess.run")
     def test_recovery_validates_both_packages_but_outputs_only_the_requested_tag(self, command):
         with TemporaryDirectory() as tmp, patch.dict("os.environ", {"GITHUB_OUTPUT": tmp + "/output"}):
-            command.side_effect = [CompletedProcess([], 0, self.sha)] + self.plan_results(self.proposal)
+            command.side_effect = [Mock(stdout=self.sha)] + self.plan_results(self.proposal)
             release.plan()
             lines = Path(tmp, "output").read_text().splitlines()
             self.assertEqual(lines[0], "sha=" + self.sha)
             self.assertEqual(json.loads(lines[1].removeprefix("packages=")), [
                 {**self.script, "tag": "script-v0.6.1", "log": "Scripts/CHANGELOG.md"}])
             for change in [{"body": self.proposal["body"].replace("2.2.1", "2.2.9")}, {}]:
-                command.side_effect = [CompletedProcess([], 0, self.sha)] + self.plan_results(
+                command.side_effect = [Mock(stdout=self.sha)] + self.plan_results(
                     {**self.proposal, **change})
                 tag = "script-v0.6.1" if change else "script-v0.6.2"
                 with patch.dict("os.environ", {"RETRY_TAG": tag}), self.assertRaises(ValueError):
                     release.plan()
             self.assertEqual(Path(tmp, "output").read_text().splitlines(), lines)
 
-    @patch("release.HTTPSConnection")
+    @patch("release.subprocess.run")
     def test_unknown_gallery_packages_cannot_make_requests(self, fetch):
         for change in [{"name": "Other"}, {"version": "0.6.1/other"}, {"version": "0.6.01"}]:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 release.gallery_matches({**self.script, **change}, self.payload)
         fetch.assert_not_called()
 
-    @patch("release.HTTPSConnection")
+    @patch("release.subprocess.run")
     def test_gallery_rejects_additional_payload(self, fetch):
         archive = self.archive({**self.payload, "Other.ps1": b"unexpected"})
-        fetch.return_value.getresponse.return_value = self.response(200, archive)
+        fetch.side_effect = [self.response(200), self.response(200, archive)]
         with self.assertRaisesRegex(ValueError, "payload mismatch"):
             release.gallery_matches(self.script, self.payload)
 
-    @patch("release.HTTPSConnection")
+    @patch("release.subprocess.run")
     def test_gallery_rejects_a_redirect_away_from_the_package(self, connect):
-        for target in ("https://example.org/other", "https://cdn.powershellgallery.com/packages/update-allthethings.0.6.0.nupkg", "file:///local"):
-            connect.return_value.getresponse.return_value = self.response(302, location=target)
+        for responses in ([self.response(302)], [self.response(200), self.response(302)]):
+            connect.side_effect = responses
             with self.assertRaisesRegex(RuntimeError, "HTTP 302"):
                 release.gallery_matches(self.script, self.payload)
 
@@ -215,18 +213,18 @@ class ReleaseTests(unittest.TestCase):
 
     @patch.dict("os.environ", {**event, "RELEASE_SHA": sha})
     @patch("release.Path.read_bytes", return_value=b"tested script")
-    @patch("release.HTTPSConnection")
     @patch("release.subprocess.run")
-    def test_finish_rechecks_the_asset_before_making_a_draft_public(self, command, connect, read):
-        connect.return_value.getresponse.return_value = self.response(200, self.archive(self.payload))
-        command.side_effect = self.release_results(b"changed")
+    def test_finish_rechecks_the_asset_before_making_a_draft_public(self, command, read):
+        results = self.release_results(b"changed")
+        results[1:1] = [self.response(200), self.response(200, self.archive(self.payload))]
+        command.side_effect = results
         with self.assertRaisesRegex(ValueError, "existing release asset"):
             release.deliver("finish", self.package)
 
     def release_results(self, data):
         ref = json.dumps({"object": {"type": "commit", "sha": self.sha}})
         draft = '{"isDraft":true,"assets":[{"name":"Update-AllTheThings.ps1"}]}'
-        return [CompletedProcess([], 0, value) for value in (self.sha, ref, draft, data)]
+        return [Mock(stdout=value) for value in (self.sha, ref, draft, data)]
 
     def test_ambiguous_archive_entries_are_rejected(self):
         for path in ("../outside", "/absolute", "src\\other", "MODULE.psm1"):
@@ -245,29 +243,25 @@ class ReleaseTests(unittest.TestCase):
 
     @patch.dict("os.environ", {**event, "RELEASE_SHA": sha})
     @patch("release.Path.read_bytes", return_value=b"tested script")
-    @patch("release.HTTPSConnection")
     @patch("release.subprocess.run")
-    def test_public_release_without_a_gallery_package_stops(self, command, connect, read):
+    def test_public_release_without_a_gallery_package_stops(self, command, read):
         results = self.release_results(b"tested script")
         results[2].stdout = '{"isDraft":false,"assets":[{"name":"Update-AllTheThings.ps1"}]}'
-        command.side_effect = results
-        connect.return_value.getresponse.return_value = self.response(404)
+        command.side_effect = results + [self.response(404)]
         with self.assertRaisesRegex(ValueError, "Public release"):
             release.deliver("prepare", self.package)
 
     @patch.dict("os.environ", {**event, "RELEASE_SHA": sha})
     @patch("release.Path.read_bytes", return_value=b"tested script")
-    @patch("release.HTTPSConnection")
     @patch("release.subprocess.run")
-    def test_missing_asset_on_a_draft_can_be_attached_once(self, command, connect, read):
+    def test_missing_asset_on_a_draft_can_be_attached_once(self, command, read):
         results = self.release_results(b"")
         results[2].stdout = '{"isDraft":true,"assets":[]}'
-        command.side_effect = results
-        connect.return_value.getresponse.return_value = self.response(404)
+        command.side_effect = results + [self.response(404)]
         with TemporaryDirectory() as tmp, patch.dict("os.environ", {"GITHUB_OUTPUT": tmp + "/output"}):
             release.deliver("prepare", self.package)
             self.assertEqual(Path(tmp, "output").read_text().strip(), "upload=true")
-        self.assertEqual(command.call_args.args[0], [
+        self.assertEqual(command.call_args_list[-2].args[0], [
             "gh", "release", "upload", "script-v0.6.1", "--repo", "SamErde/PSPreworkout",
             "Scripts/Update-AllTheThings.ps1"])
 
@@ -275,13 +269,12 @@ class ReleaseTests(unittest.TestCase):
     @patch("release.time.sleep")
     @patch("release.Path.read_text", return_value="## 0.6.1\nScript fix")
     @patch("release.Path.read_bytes", return_value=b"tested script")
-    @patch("release.HTTPSConnection")
     @patch("release.subprocess.run")
-    def test_finish_waits_for_indexing_then_publishes_the_verified_draft(self, command, connect,
+    def test_finish_waits_for_indexing_then_publishes_the_verified_draft(self, command,
                                                                         read, notes, sleep):
-        command.side_effect = self.release_results(b"tested script") + [CompletedProcess([], 0)]
-        connect.return_value.getresponse.side_effect = [
-            self.response(404), self.response(200), self.response(200, self.archive(self.payload))]
+        results = self.release_results(b"tested script")
+        results[1:1] = [self.response(404), self.response(200), self.response(200, self.archive(self.payload))]
+        command.side_effect = results + [Mock()]
         with TemporaryDirectory() as tmp, patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": tmp + "/summary"}):
             release.deliver("finish", self.package)
             with open(tmp + "/summary") as stream:
@@ -299,7 +292,7 @@ class ReleaseTests(unittest.TestCase):
                     results = self.draft_results(pending)
                     if not pending:
                         ref = json.dumps({"object": {"type": "commit", "sha": self.sha}})
-                        results += [CompletedProcess([], 0, ref), CompletedProcess([], 0)] * 2
+                        results += [Mock(stdout=ref), Mock()] * 2
                     command.side_effect = results
                     if "8" in pending:
                         with self.assertRaisesRegex(ValueError, "pending"):
@@ -316,25 +309,27 @@ class ReleaseTests(unittest.TestCase):
             (self.sha, packages, {**self.proposal, "body": ""}),
         ]:
             with patch.dict("os.environ", {"PLANNED_PACKAGES": json.dumps(planned)}):
-                command.side_effect = [CompletedProcess([], 0, checkout)] + self.plan_results(pull)[1:]
+                command.side_effect = [Mock(stdout=checkout)] + self.plan_results(pull)[1:]
                 with self.assertRaises(ValueError):
                     release.check_drafts()
 
-    @patch("release.HTTPSConnection")
+    @patch("release.subprocess.run")
     def test_absence_uses_the_exact_version_metadata_endpoint(self, connect):
         # The download endpoint can redirect a missing version to the latest older package.
-        connect.return_value.getresponse.return_value = self.response(404)
+        connect.return_value = self.response(404)
         self.assertFalse(release.gallery_matches(self.script, self.payload))
-        connect.return_value.request.assert_called_once_with(
-            "GET", "/api/v2/Packages(Id='Update-AllTheThings',Version='0.6.1')")
+        args = connect.call_args.args[0]
+        self.assertEqual(args[-1], "https://www.powershellgallery.com/api/v2/Packages(Id='Update-AllTheThings',Version='0.6.1')")
+        self.assertEqual(args[:4], ["curl", "--disable", "--proto", "=https"])
+        self.assertNotIn("--location", args)
 
     @patch.dict("os.environ", {**event, "RELEASE_SHA": sha})
     @patch("release.subprocess.run")
     def test_draft_check_rejects_changed_live_release_configuration(self, command):
         packages = release.changes(self.baseline, {release.MODULE: "2.2.1", release.SCRIPT: "0.6.1"})
         with patch.dict("os.environ", {"PLANNED_PACKAGES": json.dumps(packages)}):
-            command.side_effect = [CompletedProcess([], 0, self.sha)] + self.plan_results(
-                self.proposal)[1:] + [CompletedProcess([], 0, "7"), CompletedProcess([], 0, b'{"draft":false}')]
+            command.side_effect = [Mock(stdout=self.sha)] + self.plan_results(
+                self.proposal)[1:] + [Mock(stdout="7"), Mock(stdout=b'{"draft":false}')]
             with self.assertRaisesRegex(ValueError, "configuration"):
                 release.check_drafts()
 
@@ -348,16 +343,15 @@ class ReleaseTests(unittest.TestCase):
 
     @patch.dict("os.environ", {**event, "RELEASE_SHA": sha})
     @patch("release.Path.read_bytes", return_value=b"tested script")
-    @patch("release.HTTPSConnection")
     @patch("release.subprocess.run")
-    def test_unexpected_draft_attachments_stop_delivery(self, command, connect, read):
+    def test_unexpected_draft_attachments_stop_delivery(self, command, read):
         for names in [["other.ps1"], ["Update-AllTheThings.ps1", "other.ps1"]]:
             results = self.release_results(b"tested script")
             results[2].stdout = json.dumps({"isDraft": True, "assets": [{"name": n} for n in names]})
             command.side_effect = results
             with self.subTest(names=names), self.assertRaisesRegex(ValueError, "Unexpected release assets"):
                 release.deliver("prepare", self.package)
-        connect.assert_not_called()
+        self.assertFalse(any(call.args[0][0] == "curl" for call in command.call_args_list))
 
     @patch.dict("os.environ", {**event, "RELEASE_SHA": sha})
     @patch("release.subprocess.run")
@@ -365,14 +359,14 @@ class ReleaseTests(unittest.TestCase):
         packages = release.changes(self.baseline, {release.MODULE: "2.2.1", release.SCRIPT: "0.6.1"})
         with patch.dict("os.environ", {"PLANNED_PACKAGES": json.dumps(packages)}):
             command.side_effect = self.draft_results("") + [
-                CompletedProcess([], 0, '{"object":{"type":"commit","sha":"moved"}}')]
+                Mock(stdout='{"object":{"type":"commit","sha":"moved"}}')]
             with self.assertRaisesRegex(ValueError, "tag"):
                 release.check_drafts()
 
     def draft_results(self, pending):
-        return [CompletedProcess([], 0, self.sha)] + self.plan_results(
-            self.proposal)[1:] + [CompletedProcess([], 0, pending)] + [
-                CompletedProcess([], 0, Path(path).read_bytes())
+        return [Mock(stdout=self.sha)] + self.plan_results(
+            self.proposal)[1:] + [Mock(stdout=pending)] + [
+                Mock(stdout=Path(path).read_bytes())
                 for path in ("release-please-config.json", ".release-please-manifest.json")]
 
     @patch.dict("os.environ", {**event, "RELEASE_SHA": sha})
@@ -386,3 +380,10 @@ class ReleaseTests(unittest.TestCase):
             Path("dist/PSPreworkout-2.2.1.zip").write_bytes(self.archive({"PSPreworkout.psm1": b"module"}))
             with self.assertRaisesRegex(ValueError, "extraction"):
                 release.deliver("prepare", package)
+
+    @patch("release.subprocess.run")
+    def test_partial_or_invalid_transfer_does_not_prove_absence(self, fetch):
+        for raw in (b"404", b"truncated\\n404", b"no status\n", b"empty\n000"):
+            fetch.return_value = Mock(stdout=raw)
+            with self.subTest(raw=raw), self.assertRaises(RuntimeError):
+                release.gallery_matches(self.script, self.payload)

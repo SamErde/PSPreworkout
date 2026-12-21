@@ -59,7 +59,8 @@ metadata and generated script. Fork authors can run
   verified release commit and reconciles that package only. Existing assets and
   packages must match, including every payload file. Only a 404 for the exact
   Gallery metadata key permits upload. Stop on network errors, unexpected
-  redirects or a missing CDN object.
+  redirects or a missing CDN object. The runner uses `curl` over HTTPS
+  for metadata and downloads, with automatic redirects disabled.
 - If tag or draft creation failed, retry the original release run first.
   Manual recovery expects both the tag and the GitHub Release to exist.
 - To roll back the migration, leave the proposal unmerged and review a
