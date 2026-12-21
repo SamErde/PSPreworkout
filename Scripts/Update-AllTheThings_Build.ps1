@@ -1,26 +1,31 @@
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Build')]
 param (
     # Type of version level update
-    [Parameter(Position = 0)]
+    [Parameter(ParameterSetName = 'Build', Position = 0)]
     [ValidateSet('Major', 'Minor', 'Patch')]
     [string]
     $VersionLevel,
 
     # Custom version declaration
-    [Parameter()]
+    [Parameter(ParameterSetName = 'Build')]
     [version]
     $CustomVersion,
 
     # Publish the script
-    [Parameter()]
+    [Parameter(ParameterSetName = 'Build')]
     [switch]
     $Publish,
 
     # Destination for the generated standalone script
-    [Parameter()]
+    [Parameter(ParameterSetName = 'Build')]
     [ValidateNotNullOrEmpty()]
     [string]
-    $OutputPath
+    $OutputPath,
+
+    # Return the ordered source files without building or publishing.
+    [Parameter(Mandatory, ParameterSetName = 'ListSourcePaths')]
+    [switch]
+    $ListSourcePaths
 )
 
 $ScriptsRoot = if ($PSScriptRoot) {
@@ -61,17 +66,32 @@ $SourcePaths = @(
     $UpdateCommandPath
 )
 
+# Even -ListSourcePaths:$false selects the read-only parameter set.
+if ($PSCmdlet.ParameterSetName -eq 'ListSourcePaths') {
+    return $SourcePaths
+}
+
 $ScriptInfoContent = Get-Content -LiteralPath $ScriptInfoPath -Raw
 $UpdateCommandContent = Get-Content -LiteralPath $UpdateCommandPath -Raw
 $NewLine = [string][char]13 + [string][char]10
 
-$SemVerPattern = 'v(\d+)\.(\d+)\.(\d+)'
-$SemVerMatch = [regex]::Match($UpdateCommandContent, $SemVerPattern)
-if (-not $SemVerMatch.Success) {
-    throw "Unable to find a semantic version in '$UpdateCommandPath'."
+$VersionAtLineEnd = '\d+\.\d+\.\d+(?=[ \t]*\r?$)'
+$BannerPattern = [regex]"(?m)\bv($VersionAtLineEnd)"
+$HelpPattern = [regex]"(?m)^([ \t]*Version:[ \t]+)$VersionAtLineEnd"
+$ScriptInfoPattern = [regex]"(?m)^(\.VERSION[ \t]+)$VersionAtLineEnd"
+
+$BannerMatches = $BannerPattern.Matches($UpdateCommandContent)
+if ($BannerMatches.Count -ne 1) {
+    throw "Expected one banner version in '$UpdateCommandPath'."
+}
+if ($HelpPattern.Matches($UpdateCommandContent).Count -ne 1) {
+    throw "Expected one Version field in the command help in '$UpdateCommandPath'."
+}
+if ($ScriptInfoPattern.Matches($ScriptInfoContent).Count -ne 1) {
+    throw "Expected one .VERSION declaration in '$ScriptInfoPath'."
 }
 
-$CurrentVersion = [version]$SemVerMatch.Groups[0].Value.TrimStart('v')
+$CurrentVersion = [version]$BannerMatches[0].Groups[1].Value
 
 if ($CustomVersion) {
     $NewVersion = $CustomVersion
@@ -92,17 +112,9 @@ if ($CustomVersion) {
     }
 }
 
-$ScriptInfoVersionPattern = '(?m)^\.VERSION\s+\d+\.\d+\.\d+\s*$'
-if (-not [regex]::IsMatch($ScriptInfoContent, $ScriptInfoVersionPattern)) {
-    throw "Unable to find a .VERSION declaration in '$ScriptInfoPath'."
-}
-
-$ScriptInfoContent = [regex]::Replace(
-    $ScriptInfoContent,
-    $ScriptInfoVersionPattern,
-    ".VERSION $NewVersion"
-)
-$UpdateCommandContent = $UpdateCommandContent.Replace($SemVerMatch.Value, "v$NewVersion")
+$ScriptInfoContent = $ScriptInfoPattern.Replace($ScriptInfoContent, '${1}' + $NewVersion)
+$UpdateCommandContent = $BannerPattern.Replace($UpdateCommandContent, "v$NewVersion")
+$UpdateCommandContent = $HelpPattern.Replace($UpdateCommandContent, '${1}' + $NewVersion)
 
 $GeneratedParts = @(($ScriptInfoContent -replace "`r`n?|\n", $NewLine).TrimEnd())
 foreach ($SourcePath in $SourcePaths) {
