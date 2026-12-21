@@ -9,10 +9,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [2.2.1](https://github.com/SamErde/PSPreworkout/compare/v2.2.0...v2.2.1) (2026-12-21)
 
+### Fixed
 
-### Bug Fixes
+- `Get-ModulesWithUpdate` no longer repeats earlier results for each pipeline input. You can still request a name twice.
+  [#306](https://github.com/SamErde/PSPreworkout/pull/306)
+- When a module is installed in both scopes, `Get-ModulesWithUpdate` checks the newest `CurrentUser` version
+  even if `AllUsers` has a higher version. [#308](https://github.com/SamErde/PSPreworkout/pull/308)
+- `Get-ModulesWithUpdate` compares prerelease labels when version numbers match and shows the labels with
+  `-PassThru`. Stable installs receive only stable updates. [#312](https://github.com/SamErde/PSPreworkout/pull/312)
+- `New-ScriptFromTemplate` finds its bundled template when you import the module from the release ZIP.
+  [#310](https://github.com/SamErde/PSPreworkout/pull/310)
 
-* **packaging:** publish tested module and script from a single release PR ([#318](https://github.com/SamErde/PSPreworkout/issues/318)) ([908a253](https://github.com/SamErde/PSPreworkout/commit/908a253c25f194ef6bffeb82405cb765307f6da8))
+### Changed
+
+- `Update-AllTheThings` uses the same command runner for WinGet, GitHub CLI extensions and GitHub Copilot CLI.
+  [#317](https://github.com/SamErde/PSPreworkout/pull/317)
+- Module builds and manual manifest checks now use the same rules for exported functions and aliases.
+  [#319](https://github.com/SamErde/PSPreworkout/pull/319)
+- The release workflow uses the tested module ZIP for both GitHub and the PowerShell Gallery.
+  [#318](https://github.com/SamErde/PSPreworkout/pull/318)
 
 ## [2.2.0] - 2026-09-14
 
