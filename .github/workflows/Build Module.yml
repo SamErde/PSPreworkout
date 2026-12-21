@@ -8,6 +8,8 @@ on:
       - "src/PSPreworkout/**"
       - "src/Tests/**"
       - "src/PSPreworkout.build.ps1"
+      - "src/Sync-ManifestExport.ps1"
+      - ".github/workflows/Validate Module Manifest.yml"
       - "src/PSPreworkout.Settings.ps1"
       - "src/PSScriptAnalyzerSettings.psd1"
       - "Scripts/Update-AllTheThings*"
