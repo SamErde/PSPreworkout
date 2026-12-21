@@ -35,15 +35,55 @@ set `$env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'` in `BeforeAll` before importing 
 module. For other manual development sessions, set this variable before invoking
 PSPreworkout commands.
 
+## Updating module exports
+
+Put each public function in its own file under `src/PSPreworkout/Public`.
+Subfolders are supported. This example shows the exports for
+`Get-MyNewFunction.ps1`. Include comment-based help with a synopsis, description
+and examples in your real function.
+
+```powershell
+function Get-MyNewFunction {
+    [CmdletBinding()]
+    [Alias('gmf', 'Get-MyFunc')]
+    param()
+}
+```
+
+The development loader exports public file basenames. Each file must declare
+one matching top-level function. Declare command aliases on that function.
+Parameter aliases and nested or private helpers stay out of the manifest.
+
+The check reads declarations without running your code. Conflicting names,
+conditional definitions and direct alias commands fail validation. Avoid
+changing exports at runtime. The check cannot resolve indirect calls or
+computed paths.
+
+After adding, renaming or removing a function or command alias, run these
+commands from the repository root. The first script reports any differences.
+The Invoke-Build task applies the changes.
+
+```powershell
+$env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'
+./src/Sync-ManifestExport.ps1 -ManifestPath ./src/PSPreworkout/PSPreworkout.psd1
+Invoke-Build -Task UpdateManifest -File ./src/PSPreworkout.build.ps1
+```
+
+Review the diff and commit `PSPreworkout.psd1` with your source changes. In the
+example, `Get-MyNewFunction` belongs in `FunctionsToExport`. The aliases `gmf`
+and `Get-MyFunc` belong in `AliasesToExport`.
+
+The default build and standalone `Build` task also update the local manifest.
+Pull request builds fail if exports need repair. Maintainers can manually run
+**Validate Module Manifest** in GitHub Actions to check the selected branch
+and commit just the manifest if needed.
+
 ## Contributing via pull requests
 
 Open a PR against `main`. Its title becomes the squash commit. Use a Conventional Commit title
 such as `fix(cmdlet): handle missing repositories` or `feat: ✨ add an updater`. Place a breaking
 marker immediately before the colon, as in `feat!:`. Describe the migration in the PR.
 Use `fix` for user-facing security fixes and `ci` for workflow changes.
-
-When adding commands, run `Invoke-Build -Task UpdateManifest -File ./src/PSPreworkout.build.ps1`
-and commit the updated function and alias exports. CI checks the committed manifest.
 
 Run `pwsh -File .github/release/Sync-Versions.ps1` after editing shared script sources.
 Commit generated changes in the same PR. Eligible branches in this repository receive an

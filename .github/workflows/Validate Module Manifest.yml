@@ -1,0 +1,65 @@
+name: 🔍 Validate Module Manifest
+
+on:
+  # Intentionally manual-only for now; not wired to pull_request/push triggers.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep all build, test and documentation sessions out of usage analytics.
+env:
+  PSPREWORKOUT_DISABLE_TELEMETRY: '1'
+
+jobs:
+  validate-manifest:
+    name: 🧪 Validate and Update Manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: manifest-validation-${{ github.ref }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: ✅ Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🔍 Check Module Manifest
+        id: check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $src = "$env:GITHUB_WORKSPACE/src"
+          $result = & "$src/Sync-ManifestExport.ps1" -ManifestPath "$src/PSPreworkout/PSPreworkout.psd1"
+          $result.Changes | ForEach-Object { Write-Host $_ }
+          "needs_update=$($result.NeedsUpdate.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - name: 🔧 Update Module Manifest
+        if: steps.check.outputs.needs_update == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $src = "$env:GITHUB_WORKSPACE/src"
+          $result = & "$src/Sync-ManifestExport.ps1" -ManifestPath "$src/PSPreworkout/PSPreworkout.psd1" -Apply
+          if ($result.NeedsUpdate -and -not $result.Applied) {
+              throw 'Manifest update was skipped.'
+          }
+          if ($result.Applied) {
+              Write-Host 'Updated module manifest.'
+          }
+
+      - name: 💾 Commit Changes
+        if: steps.check.outputs.needs_update == 'true'
+        uses: stefanzweifel/git-auto-commit-action@ba8f12b1ba51822476f48735ae8e6308bd9f8be6 # v7.3.1
+        with:
+          commit_message: "🤖 Auto-update module manifest with new functions and aliases"
+          file_pattern: "src/PSPreworkout/PSPreworkout.psd1"
