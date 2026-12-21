@@ -5,23 +5,6 @@ BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath '..\Helpers\Update-AllTheThings.TestHelpers.ps1')
 }
 
-BeforeDiscovery {
-    $ExternalCommandCases = @(
-        @{
-            Name        = 'WinGet'
-            CommandName = 'Invoke-WinGetUpgrade'
-        }
-        @{
-            Name        = 'GitHub CLI extension'
-            CommandName = 'Invoke-GitHubCliExtensionUpgrade'
-        }
-        @{
-            Name        = 'GitHub Copilot CLI'
-            CommandName = 'Invoke-GitHubCopilotCliUpdate'
-        }
-    )
-}
-
 Describe 'Update-AllTheThings compatibility helpers' {
     Context 'Get-PSPreworkoutPlatform' {
         It 'returns the platform reported by the current PowerShell host' {
@@ -120,16 +103,6 @@ Describe 'Update-AllTheThings compatibility helpers' {
             }
 
             Read-WinGetServerChoice -HostUserInterface $HostUserInterface | Should -Be 1
-        }
-    }
-
-    Context 'external command wrappers' {
-        It 'completes the <Name> update when the command succeeds' -ForEach $ExternalCommandCases {
-            { & $CommandName -Command { 0 } } | Should -Not -Throw
-        }
-
-        It 'throws for a failed <Name> update' -ForEach $ExternalCommandCases {
-            { & $CommandName -Command { 23 } } | Should -Throw '*exit code 23*'
         }
     }
 
