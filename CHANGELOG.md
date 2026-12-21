@@ -7,6 +7,28 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1](https://github.com/SamErde/PSPreworkout/compare/v2.2.0...v2.2.1) (2026-12-21)
+
+### Fixed
+
+- `Get-ModulesWithUpdate` no longer repeats earlier results for each pipeline input. You can still request a name twice.
+  [#306](https://github.com/SamErde/PSPreworkout/pull/306)
+- When a module is installed in both scopes, `Get-ModulesWithUpdate` checks the newest `CurrentUser` version
+  even if `AllUsers` has a higher version. [#308](https://github.com/SamErde/PSPreworkout/pull/308)
+- `Get-ModulesWithUpdate` compares prerelease labels when version numbers match and shows the labels with
+  `-PassThru`. Stable installs receive only stable updates. [#312](https://github.com/SamErde/PSPreworkout/pull/312)
+- `New-ScriptFromTemplate` finds its bundled template when you import the module from the release ZIP.
+  [#310](https://github.com/SamErde/PSPreworkout/pull/310)
+
+### Changed
+
+- `Update-AllTheThings` uses the same command runner for WinGet, GitHub CLI extensions and GitHub Copilot CLI.
+  [#317](https://github.com/SamErde/PSPreworkout/pull/317)
+- Module builds and manual manifest checks now use the same rules for exported functions and aliases.
+  [#319](https://github.com/SamErde/PSPreworkout/pull/319)
+- The release workflow uses the tested module ZIP for both GitHub and the PowerShell Gallery.
+  [#318](https://github.com/SamErde/PSPreworkout/pull/318)
+
 ## [2.2.0] - 2026-09-14
 
 ### Added
