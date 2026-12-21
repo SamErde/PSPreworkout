@@ -215,13 +215,12 @@
                 return $Module.IsPrerelease -or (-not [string]::IsNullOrWhiteSpace($Module.Prerelease))
             }
         } # end IsModulePrerelease function
-
-        # Initialize a list to hold modules with updates.
-        [System.Collections.Generic.List[PSCustomObject]] $ModulesWithUpdates = @()
-
     } # end begin block
 
     process {
+        # Collect updates only for the current input record.
+        [System.Collections.Generic.List[PSCustomObject]] $ModulesWithUpdates = @()
+
         #region Get installed modules
         try {
             # Optimize the search: if no wildcards are used, search for each module specifically
