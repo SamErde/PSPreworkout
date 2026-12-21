@@ -91,98 +91,25 @@
             throw "Error checking for required module 'Microsoft.PowerShell.PSResourceGet': $_"
         }
 
-        # Get the AllUsers scope path[s] from PSModulePath. (Re-test on non-Windows platforms.) Ignores blank entries.
-        [string[]] $AllUsersModulePaths = @(
-            [System.Environment]::GetEnvironmentVariable('PSModulePath', [System.EnvironmentVariableTarget]::Machine) -split [System.IO.Path]::PathSeparator |
-                Where-Object { $_ }
-        )
-        Write-Debug "AllUsers module paths: $($AllUsersModulePaths -join '; ')"
+        function Get-ScopedModule {
+            param ([string[]] $ModuleName, [string] $Scope)
 
-        function Test-IsAllUsersPath {
-            <#
-            .SYNOPSIS
-            Check if a module installation path is in an AllUsers scope.
-            .DESCRIPTION
-            This function checks if the provided module installation path is located in an AllUsers scope by comparing it
-            against the known AllUsers module paths. It returns true if the path starts with any of the AllUsers paths,
-            indicating that the module is installed for all users on the system.
-            .PARAMETER ModuleLocation
-            The ModuleLocation (installation path) of the module to check.
-            .OUTPUTS
-            [bool] Returns true if the module is installed in an AllUsers scope, otherwise false.
-            .EXAMPLE
-            Test-IsAllUsersPath -ModuleLocation 'C:\Program Files\WindowsPowerShell\Modules\MyModule'
-            This command checks if the specified module location is in an AllUsers scope and returns true or false.
-            #>
-            param (
-                # The ModuleLocation (installation path) of the module to check.
-                [string] $ModuleLocation
-            )
-
-            # Loop through all AllUsers paths and check if the module location starts with any of them (case-insensitive).
-            foreach ($Path in $AllUsersModulePaths) {
-                if ($ModuleLocation.StartsWith($Path, [System.StringComparison]::OrdinalIgnoreCase)) {
-                    return $true
-                }
-            }
-            return $false
-        } # end Test-IsAllUsersPath function
-
-        function Select-ModuleVersion {
-            <#
-            .SYNOPSIS
-            Select the appropriate module version from a group of installations of the same module.
-            .DESCRIPTION
-            This function takes a group of a module with multiple installations and selects the relevant module version.
-            .PARAMETER ModuleGroup
-            A group object containing multiple installations of the same module.
-            .OUTPUTS
-            [PSObject] Returns the selected module version object.
-            .EXAMPLE
-            $ModuleGroup = Get-InstalledPSResource -Name 'MyModule' | Group-Object -Property 'Name'
-            $SelectedModule = Select-ModuleVersion -ModuleGroup $ModuleGroup
-            This command selects the best version of 'MyModule' from the group of installations, prioritizing CurrentUser scope over AllUsers scope.
-            #>
-            param (
-                # A group object containing multiple installations of the same module.
-                $ModuleGroup
-            )
-
-            # For each module name, prioritize CurrentUser scope over AllUsers scope.
-            $CurrentUserModules = @()
-            $AllUsersModules = @()
-
-            # Categorize each installed instance of the module by scope (installation location).
-            foreach ($Module in $ModuleGroup.Group) {
-                if (Test-IsAllUsersPath $Module.InstalledLocation) {
-                    $AllUsersModules += $Module
-                } else {
-                    $CurrentUserModules += $Module
+            # An empty scope is normal. Keep matches even when other names in the batch are missing.
+            $Installed = Get-InstalledPSResource -Name $ModuleName -Scope $Scope -Verbose:$false -ErrorAction SilentlyContinue -ErrorVariable DiscoveryErrors
+            foreach ($DiscoveryError in $DiscoveryErrors) {
+                $ErrorId = $DiscoveryError.FullyQualifiedErrorId.Split(',')[0]
+                if ($ErrorId -eq 'ErrorFilteringNamesForUnsupportedWildcards') {
+                    # Both scopes receive the same patterns. Report each invalid pattern only once.
+                    if ($HasWildcards -and $Scope -eq 'CurrentUser') {
+                        Write-Error -ErrorRecord $DiscoveryError
+                    }
+                } elseif ($ErrorId -ne 'InstalledPackageNotFound') {
+                    throw $DiscoveryError
                 }
             }
 
-            if ($CurrentUserModules) {
-                # If module exists in CurrentUser scope, use the highest version from CurrentUser.
-                $SelectedModule = $CurrentUserModules | Sort-Object Version -Descending | Select-Object -First 1
-                if ($AllUsersModules) {
-                    $HighestAllUsers = $AllUsersModules | Sort-Object Version -Descending | Select-Object -First 1
-                    "`n`tModule     : $($ModuleGroup.Name)`n`tCurrentUser: $($SelectedModule.Version)`n`tAllUsers: $($HighestAllUsers.Version)" | Write-Debug
-                } else {
-                    "`n`tModule     : $($ModuleGroup.Name)`n`tCurrentUser: $($SelectedModule.Version)" | Write-Debug
-                }
-                return $SelectedModule
-            } elseif ($AllUsersModules) {
-                # If only in AllUsers scope, use the highest version from AllUsers.
-                $SelectedModule = $AllUsersModules | Sort-Object Version -Descending | Select-Object -First 1
-                Write-Verbose "              Module '$($ModuleGroup.Name)': Using AllUsers version $($SelectedModule.Version) (no CurrentUser installation found)."
-                return $SelectedModule
-            } else {
-                # Fallback: If we can't determine scope, just use the highest version.
-                $SelectedModule = $ModuleGroup.Group | Sort-Object Version -Descending | Select-Object -First 1
-                Write-Verbose "               Module '$($ModuleGroup.Name)': Using highest version $($SelectedModule.Version) (scope undetermined)."
-                return $SelectedModule
-            }
-        } # end SelectBestModuleVersion function
+            $Installed | Where-Object { $_.Type -eq 'Module' }
+        }
 
         function Test-IsModulePrerelease {
             <#
@@ -222,40 +149,34 @@
         [System.Collections.Generic.List[PSCustomObject]] $ModulesWithUpdates = @()
 
         #region Get installed modules
-        try {
-            # Optimize the search: if no wildcards are used, search for each module specifically
-            $HasWildcards = $Name | Where-Object { $_ -match '[*?]' }
+        $HasWildcards = $Name | Where-Object { $_ -match '[*?]' }
+        if ($HasWildcards) {
+            Write-Host "Searching for installed modules matching patterns: $($Name -join ', ')" -ForegroundColor Cyan
+        } else {
+            Write-Host "Searching for specific installed modules: $($Name -join ', ')" -ForegroundColor Cyan
+        }
 
-            if ($HasWildcards) {
-                Write-Host "Searching for installed modules matching patterns: $($Name -join ', ')" -ForegroundColor Cyan
-                # Use a wildcard search to get modules and determine if they are installed in an AllUsers or CurrentUser location.
-                [System.Collections.Generic.List[PSObject]] $Modules = Get-InstalledPSResource -Name $Name -Verbose:$false |
-                    Where-Object { $_.Type -eq 'Module' } | Group-Object -Property 'Name' | ForEach-Object {
-                        Select-ModuleVersion $_
-                    } | Sort-Object Name
+        # Scope takes precedence over version. Once a name is selected, a later scope cannot replace it.
+        $Selected = @{}
+        foreach ($Scope in 'CurrentUser', 'AllUsers') {
+            $Candidates = if ($HasWildcards) {
+                Get-ScopedModule -ModuleName $Name -Scope $Scope
             } else {
-                # Check each individually for better performance when not using wildcards.
-                Write-Host "Searching for specific installed modules: $($Name -join ', ')" -ForegroundColor Cyan
-                $AllModules = @()
                 foreach ($ModuleName in $Name) {
-                    Write-Debug "Looking for installed module: $ModuleName"
-                    $ModuleResults = Get-InstalledPSResource -Name $ModuleName -ErrorAction SilentlyContinue -Verbose:$false |
-                        Where-Object { $_.Type -eq 'Module' }
-                    if ($ModuleResults) {
-                        Write-Verbose "Found $($ModuleResults.Count) installation(s) of '$ModuleName'"
-                        $AllModules += $ModuleResults
-                    } else {
-                        Write-Verbose "'$ModuleName' was not found in installed modules."
+                    if (-not $Selected.ContainsKey($ModuleName)) {
+                        Get-ScopedModule -ModuleName $ModuleName -Scope $Scope
                     }
                 }
+            }
 
-                # Group by module name only and select the best version with scope priority
-                [System.Collections.Generic.List[PSObject]] $Modules = $AllModules | Group-Object Name |
-                    ForEach-Object { Select-ModuleVersion $_ } | Sort-Object Name
-            } # end if-else for wildcard check vs explicit name check
-        } catch {
-            throw $_
+            foreach ($Group in ($Candidates | Group-Object Name)) {
+                if (-not $Selected.ContainsKey($Group.Name)) {
+                    $Selected[$Group.Name] = $Group.Group | Sort-Object Version -Descending | Select-Object -First 1
+                    Write-Verbose "Module '$($Group.Name)': Using $Scope version $($Selected[$Group.Name].Version)."
+                }
+            }
         }
+        $Modules = @($Selected.psbase.Values | Sort-Object Name)
 
         # Stop if no modules were found.
         if (-not $Modules -or $Modules.Count -eq 0) {
