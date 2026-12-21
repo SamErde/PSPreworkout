@@ -240,7 +240,7 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## NOTES
 
 Author: Sam Erde
-Version: 0.6.0
+Version: 0.6.1
 
 
 ## RELATED LINKS

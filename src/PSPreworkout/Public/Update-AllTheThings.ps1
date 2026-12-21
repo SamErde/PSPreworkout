@@ -36,7 +36,7 @@ function Update-AllTheThings {
 
     .NOTES
     Author: Sam Erde
-    Version: 0.6.0
+    Version: 0.6.1
     #>
 
     [CmdletBinding(
@@ -89,7 +89,7 @@ function Update-AllTheThings {
 /_  __/ /  ___   /_  __/ /  (_)__  ___ ____
  / / / _ \/ -_)   / / / _ \/ / _ \/ _ `(_-<
 /_/ /_//_/\__/   /_/ /_//_/_/_//_/\_, /___/
-                                 /___/ v0.6.0
+                                 /___/ v0.6.1
 
 "@
         Write-Host $Banner
