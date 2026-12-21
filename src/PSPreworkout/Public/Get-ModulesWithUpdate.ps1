@@ -110,38 +110,6 @@
 
             $Installed | Where-Object { $_.Type -eq 'Module' }
         }
-
-        function Test-IsModulePrerelease {
-            <#
-            .SYNOPSIS
-            Check if a a prerelease version of a module is installed.
-            .DESCRIPTION
-            This function checks if an installed module version is a prerelease version.
-            .PARAMETER Module
-            The module object to check.
-            .PARAMETER VersionString
-            The version string of the module.
-            .OUTPUTS
-            [bool] Returns true if the module is a prerelease version; otherwise, false.
-            .EXAMPLE
-            $Module = Get-InstalledPSResource -Name 'MyModule' | Select-Object -First 1
-            $IsPrerelease = Test-IsModulePrerelease -Module $Module -VersionString $Module.Version.ToString()
-            This command checks if the specified module is a prerelease version and returns true or false.
-            #>
-            param ($Module, $VersionString)
-
-            # Return true if the IsPrerelease property is true or if the Prerelease property is not empty
-            # or if the version string contains a prerelease identifier.
-            if ($Module.PSObject.Properties['IsPrerelease']) {
-                return $Module.IsPrerelease -or
-                (-not [string]::IsNullOrWhiteSpace($Module.Prerelease)) -or
-                ($VersionString -match 'alpha|beta|prerelease|preview|rc')
-                #-or ($VersionString -match '-')
-            } else {
-                # Return true if the IsPrerelease property is true or if the Prerelease property is not empty.
-                return $Module.IsPrerelease -or (-not [string]::IsNullOrWhiteSpace($Module.Prerelease))
-            }
-        } # end IsModulePrerelease function
     } # end begin block
 
     process {
@@ -170,13 +138,24 @@
             }
 
             foreach ($Group in ($Candidates | Group-Object Name)) {
-                if (-not $Selected.ContainsKey($Group.Name)) {
-                    $Selected[$Group.Name] = $Group.Group | Sort-Object Version -Descending | Select-Object -First 1
-                    Write-Verbose "Module '$($Group.Name)': Using $Scope version $($Selected[$Group.Name].Version)."
+                if ($Selected.ContainsKey($Group.Name)) { continue }
+
+                $Best = $null
+                foreach ($Candidate in $Group.Group) {
+                    $Current = Get-ModuleVersionInfo -Resource $Candidate
+                    if ($Current -and (-not $Best -or (Compare-ModuleVersion -Left $Current -Right $Best -ForInstalledSelection) -gt 0)) {
+                        $Best = $Current
+                    }
+                }
+
+                # Reserve the name even when every version in this scope was malformed.
+                $Selected[$Group.Name] = $Best
+                if ($Best) {
+                    Write-Verbose "Module '$($Group.Name)': Using $Scope version $($Best.DisplayVersion)."
                 }
             }
         }
-        $Modules = @($Selected.psbase.Values | Sort-Object Name)
+        $Modules = @($Selected.psbase.Values | Where-Object { $_ } | Sort-Object { $_.Resource.Name })
 
         # Stop if no modules were found.
         if (-not $Modules -or $Modules.Count -eq 0) {
@@ -189,13 +168,12 @@
 
         #region Check for updates
         Write-Host 'Checking the source repository for newer versions of the modules...' -ForegroundColor Cyan
-        foreach ($Module in $Modules) {
+        foreach ($Installed in $Modules) {
 
             #region Get module information
-            # Check installed [version] and prerelease status [boolean].
+            $Module = $Installed.Resource
             $InstalledVersion = $Module.Version
-            $InstalledVersionString = $InstalledVersion.ToString()
-            $IsPrerelease = Test-IsModulePrerelease $Module $InstalledVersionString
+            $IsPrerelease = $Installed.IsPrerelease
 
             # Determine which repository to check based on the module's data.
             $Repository = $null
@@ -238,66 +216,14 @@
                     continue
                 }
 
-                $OnlineVersion = $OnlineModule.Version
+                $Online = Get-ModuleVersionInfo -Resource $OnlineModule
+                if (-not $Online) { continue }
 
-                Write-Debug "$($Module.Name) $InstalledVersion (Installed)"
-                Write-Debug "$($Module.Name) $OnlineVersion (Online)`n"
+                Write-Debug "$($Module.Name) $($Installed.DisplayVersion) (Installed)"
+                Write-Debug "$($Module.Name) $($Online.DisplayVersion) (Online)"
 
-                <# Normalize version objects for accurate comparison:
-                    PowerShell treats [version]"1.0.0" (Revision=-1) differently from [version]"1.0.0.0" (Revision=0).
-                    We need to normalize them by ensuring both have explicit 4-part notation.
-                #>
-
-                # Extract the base version without a prerelease suffix (handle both string and version object types).
-                $OnlineVersionString = $OnlineVersion.ToString()
-                $InstalledVersionString = $InstalledVersion.ToString()
-
-                $OnlineVersionBase = if ($OnlineVersionString -match '^(\d+\.\d+\.\d+(?:\.\d+)?)-') {
-                    $matches[1]
-                } else {
-                    # If it's already a version object without prerelease, just use its string representation.
-                    $OnlineVersionString
-                }
-
-                $InstalledVersionBase = if ($InstalledVersionString -match '^(\d+\.\d+\.\d+(?:\.\d+)?)-') {
-                    $matches[1]
-                } else {
-                    # If it's already a version object without prerelease, just use its string representation.
-                    $InstalledVersionString
-                }
-
-                # .NET Version treats -1 as "unspecified", so we need to normalize with all 4 components explicitly defined.
-                try {
-                    $OnlineVersionObj = [version]$OnlineVersionBase
-                    $InstalledVersionObj = [version]$InstalledVersionBase
-
-                    # Build normalized version strings with proper handling of unspecified components.
-                    $OnlineBuild       = if ($OnlineVersionObj.Build       -eq -1) { 0 } else { $OnlineVersionObj.Build }
-                    $OnlineRevision    = if ($OnlineVersionObj.Revision    -eq -1) { 0 } else { $OnlineVersionObj.Revision }
-                    $InstalledBuild    = if ($InstalledVersionObj.Build    -eq -1) { 0 } else { $InstalledVersionObj.Build }
-                    $InstalledRevision = if ($InstalledVersionObj.Revision -eq -1) { 0 } else { $InstalledVersionObj.Revision }
-
-                    # Create fully normalized 4-part version objects for accurate comparison.
-                    $OnlineVersionNormalized    = [version]"$($OnlineVersionObj.Major).$($OnlineVersionObj.Minor).$OnlineBuild.$OnlineRevision"
-                    $InstalledVersionNormalized = [version]"$($InstalledVersionObj.Major).$($InstalledVersionObj.Minor).$InstalledBuild.$InstalledRevision"
-                } catch {
-                    Write-Warning "Error parsing version for module '$($Module.Name)': Installed='$InstalledVersionString', Online='$OnlineVersionString'. Error: $($_.Exception.Message)"
-                    continue
-                }
-
-                # Check if the online module is a prerelease version.
-                $OnlineIsPrerelease = Test-IsModulePrerelease $OnlineModule $OnlineVersion.ToString()
-                Write-Debug "Normalized versions: Installed=$InstalledVersionNormalized, Online=$OnlineVersionNormalized"
-                Write-Debug "Prerelease status: Installed=$IsPrerelease, Online=$OnlineIsPrerelease"
-
-                # If a newer version is available, create a custom object with the PSPreworkout.ModuleInfo type.
-                if ( $OnlineVersionNormalized -gt $InstalledVersionNormalized  -or
-                    (
-                        # Allow updates from prerelease to stable versions with same or higher base version. This allows upgrading from "1.0.0-beta" to "1.0.0" (stable release).
-                        ($OnlineVersionNormalized -ge $InstalledVersionNormalized) -and
-                        ($IsPrerelease -and -not $OnlineIsPrerelease)
-                    )
-                ) {
+                # Stable installations never move to a prerelease, even with a higher numeric version.
+                if (($IsPrerelease -or -not $Online.IsPrerelease) -and (Compare-ModuleVersion -Left $Online -Right $Installed) -gt 0) {
                     # Create a custom object with PSPreworkout.ModuleInfo type
                     $ModuleInfo = [PSCustomObject]@{
                         PSTypeName            = 'PSPreworkout.ModuleInfo'
@@ -311,18 +237,16 @@
                         PublishedDate         = $Module.PublishedDate
                         InstalledDate         = $Module.InstalledDate
                         UpdateAvailable       = $true
-                        OnlineVersion         = $OnlineVersion
+                        OnlineVersion         = $OnlineModule.Version
                         IsInstalledPrerelease = $IsPrerelease
-                        IsOnlinePrerelease    = $OnlineIsPrerelease
+                        IsOnlinePrerelease    = $Online.IsPrerelease
                     }
                     # Add the module to the list of modules with updates.
                     $ModulesWithUpdates.Add($ModuleInfo) | Out-Null
 
                     # Display module information when PassThru is specified.
                     if ($PassThru) {
-                        $InstalledVersionDisplay = if ($IsPrerelease) { "$($InstalledVersion) (prerelease)" } else { $InstalledVersion }
-                        $OnlineVersionDisplay = if ($OnlineIsPrerelease) { "$($OnlineVersion) (prerelease)" } else { $OnlineVersion }
-                        Write-Host "$($Module.Name): $InstalledVersionDisplay → $OnlineVersionDisplay 🆕" -ForegroundColor Green
+                        Write-Host "$($Module.Name): $($Installed.DisplayVersion) → $($Online.DisplayVersion) 🆕" -ForegroundColor Green
                     }
                 }
             } catch {
