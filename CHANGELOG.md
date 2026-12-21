@@ -7,6 +7,13 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1](https://github.com/SamErde/PSPreworkout/compare/v2.2.0...v2.2.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **packaging:** publish tested module and script from a single release PR ([#318](https://github.com/SamErde/PSPreworkout/issues/318)) ([908a253](https://github.com/SamErde/PSPreworkout/commit/908a253c25f194ef6bffeb82405cb765307f6da8))
+
 ## [2.2.0] - 2026-09-14
 
 ### Added
