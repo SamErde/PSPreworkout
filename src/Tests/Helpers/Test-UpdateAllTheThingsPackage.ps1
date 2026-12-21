@@ -73,4 +73,26 @@ foreach ($Message in @(
     }
 }
 
+# WhatIf and platform checks skip some calls, including nested CLI callbacks.
+# Use source filenames only to identify private commands referenced by the package.
+$PackageFile = (Get-Item -LiteralPath $PackagePath).FullName
+$PackageAst = [System.Management.Automation.Language.Parser]::ParseFile($PackageFile, [ref]$null, [ref]$null)
+$CommandNames = $PackageAst.FindAll({
+    param($Node)
+    $Node -is [System.Management.Automation.Language.CommandAst]
+}, $true) | ForEach-Object { $_.GetCommandName() }
+
+$PrivatePath = Join-Path -Path $PSScriptRoot -ChildPath '..\..\PSPreworkout\Private'
+$Helpers = Get-ChildItem -LiteralPath $PrivatePath -File -Filter '*.ps1' -ErrorAction Stop |
+    Where-Object { $_.BaseName -ne 'Write-PSPreworkoutTelemetry' -and $_.BaseName -in $CommandNames }
+if (-not $Helpers) {
+    throw "No referenced private helpers found in '$PrivatePath'."
+}
+foreach ($Helper in $Helpers) {
+    $Command = Get-Command -Name $Helper.BaseName -CommandType Function -ErrorAction Stop
+    if ($Command.ScriptBlock.File -ne $PackageFile) {
+        throw "Expected '$($Helper.BaseName)' to come from '$PackageFile'."
+    }
+}
+
 'Verified Update-AllTheThings package'
