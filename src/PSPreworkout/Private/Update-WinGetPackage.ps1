@@ -67,6 +67,8 @@ function Update-WinGetPackage {
     }
 
     if ($ShouldUpdate) {
-        Invoke-WinGetUpgrade
+        Invoke-UpdateNativeCommand -Name 'winget' -ArgumentList @(
+            'upgrade', '--silent', '--scope', 'user', '--accept-package-agreements', '--accept-source-agreements', '--all'
+        ) -FailureMessage 'WinGet package upgrade'
     }
 }

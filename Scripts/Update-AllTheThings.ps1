@@ -128,7 +128,7 @@ function Invoke-UpdateNativeCommand {
 
     .DESCRIPTION
     Provides consistent invocation and explicit failure handling for native
-    package-manager commands.
+    package-manager and optional CLI commands.
 
     .PARAMETER Name
     The native command to invoke.
@@ -297,91 +297,6 @@ function Read-WinGetServerChoice {
         $Options,
         1
     )
-}
-
-function Invoke-WinGetUpgrade {
-    <#
-    .SYNOPSIS
-    Upgrades all user-scoped WinGet packages.
-
-    .DESCRIPTION
-    Invokes WinGet non-interactively and throws when WinGet reports a failure.
-
-    .OUTPUTS
-    None
-    #>
-
-    [CmdletBinding()]
-    param(
-        [Parameter(DontShow)]
-        [ValidateNotNull()]
-        [scriptblock]$Command = {
-            & winget upgrade --silent --scope user --accept-package-agreements --accept-source-agreements --all |
-                Out-Host
-            return $LASTEXITCODE
-        }
-    )
-
-    $ExitCode = & $Command
-    if ($ExitCode -ne 0) {
-        throw "WinGet package upgrade failed with exit code $ExitCode."
-    }
-}
-
-function Invoke-GitHubCliExtensionUpgrade {
-    <#
-    .SYNOPSIS
-    Upgrades installed GitHub CLI extensions.
-
-    .DESCRIPTION
-    Invokes the GitHub CLI extension upgrade command and throws when it fails.
-
-    .OUTPUTS
-    None
-    #>
-
-    [CmdletBinding()]
-    param(
-        [Parameter(DontShow)]
-        [ValidateNotNull()]
-        [scriptblock]$Command = {
-            & gh extension upgrade --all | Out-Host
-            return $LASTEXITCODE
-        }
-    )
-
-    $ExitCode = & $Command
-    if ($ExitCode -ne 0) {
-        throw "GitHub CLI extension upgrade failed with exit code $ExitCode."
-    }
-}
-
-function Invoke-GitHubCopilotCliUpdate {
-    <#
-    .SYNOPSIS
-    Updates the GitHub Copilot CLI.
-
-    .DESCRIPTION
-    Invokes the GitHub Copilot CLI update command and throws when it fails.
-
-    .OUTPUTS
-    None
-    #>
-
-    [CmdletBinding()]
-    param(
-        [Parameter(DontShow)]
-        [ValidateNotNull()]
-        [scriptblock]$Command = {
-            & copilot update | Out-Host
-            return $LASTEXITCODE
-        }
-    )
-
-    $ExitCode = & $Command
-    if ($ExitCode -ne 0) {
-        throw "GitHub Copilot CLI update failed with exit code $ExitCode."
-    }
 }
 
 function Set-UpdateRepositoryTrust {
@@ -585,7 +500,9 @@ function Update-WinGetPackage {
     }
 
     if ($ShouldUpdate) {
-        Invoke-WinGetUpgrade
+        Invoke-UpdateNativeCommand -Name 'winget' -ArgumentList @(
+            'upgrade', '--silent', '--scope', 'user', '--accept-package-agreements', '--accept-source-agreements', '--all'
+        ) -FailureMessage 'WinGet package upgrade'
     }
 }
 
@@ -683,28 +600,10 @@ function Update-OptionalCli {
     Updates an optional command-line tool.
 
     .DESCRIPTION
-    Runs a supplied update command when its command-line tool is installed.
+    Updates GitHub CLI extensions or GitHub Copilot CLI when the tool is installed.
 
     .PARAMETER CommandName
-    The command used to detect whether the tool is installed.
-
-    .PARAMETER DisplayName
-    The status text displayed to the user.
-
-    .PARAMETER CurrentOperation
-    The operation shown in the progress record.
-
-    .PARAMETER TargetName
-    The ShouldProcess target.
-
-    .PARAMETER ActionName
-    The ShouldProcess action.
-
-    .PARAMETER PercentComplete
-    The overall completion percentage.
-
-    .PARAMETER UpdateCommand
-    The update operation to invoke.
+    The optional tool to check and update.
 
     .OUTPUTS
     None
@@ -713,33 +612,30 @@ function Update-OptionalCli {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
     param(
         [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string]$CommandName,
-
-        [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string]$DisplayName,
-
-        [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string]$CurrentOperation,
-
-        [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string]$TargetName,
-
-        [Parameter(Mandatory)]
-        [ValidateNotNullOrEmpty()]
-        [string]$ActionName,
-
-        [Parameter(Mandatory)]
-        [ValidateRange(0, 100)]
-        [int]$PercentComplete,
-
-        [Parameter(Mandatory)]
-        [ValidateNotNull()]
-        [scriptblock]$UpdateCommand
+        [ValidateSet('gh', 'copilot')]
+        [string]$CommandName
     )
+
+    switch ($CommandName) {
+        'gh' {
+            $CurrentOperation = 'Updating GitHub CLI Extensions'
+            $DisplayName = "[7] $CurrentOperation"
+            $PercentComplete = 90
+            $TargetName = 'GitHub CLI extensions'
+            $ActionName = 'Upgrade all installed extensions'
+            $Arguments = @('extension', 'upgrade', '--all')
+            $FailureMessage = 'GitHub CLI extension upgrade'
+        }
+        'copilot' {
+            $CurrentOperation = 'Updating GitHub Copilot CLI'
+            $DisplayName = "[8] $CurrentOperation"
+            $PercentComplete = 95
+            $TargetName = 'GitHub Copilot CLI'
+            $ActionName = 'Update installed CLI'
+            $Arguments = @('update')
+            $FailureMessage = 'GitHub Copilot CLI update'
+        }
+    }
 
     if (-not (Test-PSPreworkoutCommand -Name $CommandName)) {
         Write-Verbose "$DisplayName was skipped because $CommandName was not found."
@@ -749,7 +645,7 @@ function Update-OptionalCli {
     Write-Information $DisplayName -InformationAction Continue
     Write-UpdateAllTheThingsProgress -CurrentOperation $CurrentOperation -PercentComplete $PercentComplete
     if ($PSCmdlet.ShouldProcess($TargetName, $ActionName)) {
-        & $UpdateCommand
+        Invoke-UpdateNativeCommand -Name $CommandName -ArgumentList $Arguments -FailureMessage $FailureMessage
     }
 }
 
@@ -1029,31 +925,8 @@ function Update-AllTheThings {
             Write-Verbose '[6] Not macOS. Skipping section.'
         }
 
-        $OptionalCliUpdates = @(
-            @{
-                CommandName      = 'gh'
-                DisplayName      = '[7] Updating GitHub CLI Extensions'
-                CurrentOperation = 'Updating GitHub CLI Extensions'
-                TargetName       = 'GitHub CLI extensions'
-                ActionName       = 'Upgrade all installed extensions'
-                PercentComplete  = 90
-                UpdateCommand    = { Invoke-GitHubCliExtensionUpgrade }
-            }
-            @{
-                CommandName      = 'copilot'
-                DisplayName      = '[8] Updating GitHub Copilot CLI'
-                CurrentOperation = 'Updating GitHub Copilot CLI'
-                TargetName       = 'GitHub Copilot CLI'
-                ActionName       = 'Update installed CLI'
-                PercentComplete  = 95
-                UpdateCommand    = { Invoke-GitHubCopilotCliUpdate }
-            }
-        )
-
-        foreach ($CliUpdate in $OptionalCliUpdates) {
-            Update-OptionalCli @CliUpdate @CommonParameters
-        }
-
+        Update-OptionalCli -CommandName 'gh' @CommonParameters
+        Update-OptionalCli -CommandName 'copilot' @CommonParameters
         Update-ChocolateyPackage -Include:$IncludeChocolatey @CommonParameters
     }
 

@@ -126,31 +126,8 @@ function Update-AllTheThings {
             Write-Verbose '[6] Not macOS. Skipping section.'
         }
 
-        $OptionalCliUpdates = @(
-            @{
-                CommandName      = 'gh'
-                DisplayName      = '[7] Updating GitHub CLI Extensions'
-                CurrentOperation = 'Updating GitHub CLI Extensions'
-                TargetName       = 'GitHub CLI extensions'
-                ActionName       = 'Upgrade all installed extensions'
-                PercentComplete  = 90
-                UpdateCommand    = { Invoke-GitHubCliExtensionUpgrade }
-            }
-            @{
-                CommandName      = 'copilot'
-                DisplayName      = '[8] Updating GitHub Copilot CLI'
-                CurrentOperation = 'Updating GitHub Copilot CLI'
-                TargetName       = 'GitHub Copilot CLI'
-                ActionName       = 'Update installed CLI'
-                PercentComplete  = 95
-                UpdateCommand    = { Invoke-GitHubCopilotCliUpdate }
-            }
-        )
-
-        foreach ($CliUpdate in $OptionalCliUpdates) {
-            Update-OptionalCli @CliUpdate @CommonParameters
-        }
-
+        Update-OptionalCli -CommandName 'gh' @CommonParameters
+        Update-OptionalCli -CommandName 'copilot' @CommonParameters
         Update-ChocolateyPackage -Include:$IncludeChocolatey @CommonParameters
     }
 

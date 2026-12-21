@@ -73,7 +73,7 @@ foreach ($Message in @(
     }
 }
 
-# WhatIf and platform checks skip some calls, including nested CLI callbacks.
+# WhatIf and platform checks skip some calls, including native updates.
 # Use source filenames only to identify private commands referenced by the package.
 $PackageFile = (Get-Item -LiteralPath $PackagePath).FullName
 $PackageAst = [System.Management.Automation.Language.Parser]::ParseFile($PackageFile, [ref]$null, [ref]$null)

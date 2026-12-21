@@ -5,7 +5,7 @@ function Invoke-UpdateNativeCommand {
 
     .DESCRIPTION
     Provides consistent invocation and explicit failure handling for native
-    package-manager commands.
+    package-manager and optional CLI commands.
 
     .PARAMETER Name
     The native command to invoke.
