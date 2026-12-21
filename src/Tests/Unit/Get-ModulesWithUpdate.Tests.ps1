@@ -301,6 +301,147 @@ Describe 'Get-ModulesWithUpdate' {
         }
     }
 
+    Context 'Package version ordering' {
+        It 'compares PSResourceGet labels <From> and <To> on the same numeric version' -ForEach @(
+            @{ From = 'beta1'; To = 'beta2'; Updates = 1 }
+            @{ From = 'beta2'; To = 'beta1'; Updates = 0 }
+            @{ From = 'beta1'; To = 'beta1'; Updates = 0 }
+            @{ From = 'beta.2'; To = 'beta.10'; Updates = 1 }
+            @{ From = 'beta.10'; To = 'beta.2'; Updates = 0 }
+            @{ From = 'beta2'; To = 'beta10'; Updates = 0 }
+            @{ From = 'beta'; To = 'BETA'; Updates = 0 }
+            @{ From = 'beta'; To = 'beta.0'; Updates = 1 }
+            @{ From = 'rc.2'; To = 'rc.alpha'; Updates = 1 }
+            @{ From = 'beta1'; To = $null; Updates = 0 }
+            @{ From = $null; To = 'beta2'; Updates = 0 }
+        ) {
+            Mock -ModuleName PSPreworkout Get-InstalledPSResource {
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0'; IsPrerelease = $true; Prerelease = $From }
+            }
+            Mock -ModuleName PSPreworkout Find-PSResource {
+                [PSCustomObject]@{ Name = 'Package'; Version = [version]'1.0.0'; IsPrerelease = $true; Prerelease = $To }
+            }
+
+            $Result = @(Get-ModulesWithUpdate -Name Package -PassThru -InformationVariable Messages -WarningAction Stop)
+            $Result.Count | Should -Be $Updates
+            Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 1 -ParameterFilter { $Prerelease }
+            if ($Updates) {
+                $Result[0].Version | Should -BeOfType [version]
+                $Result[0].OnlineVersion | Should -BeOfType [version]
+                $Result[0].IsInstalledPrerelease | Should -BeTrue
+                $Result[0].IsOnlinePrerelease | Should -BeTrue
+                $Messages -join ' ' | Should -BeLike "*1.0.0-$From*1.0.0-$To*"
+            }
+        }
+
+        It 'checks <From> against <To> without relying on prerelease metadata' -ForEach @(
+            @{ From = '1.0.0-nightly-x.2+sha.01'; To = '1.0.0-nightly-x.10'; Preview = $true; Updates = 1 }
+            @{ From = '1.0.0-rc.10'; To = '1.0.0-rc.2'; Preview = $true; Updates = 0 }
+            @{ From = '1.0.0-rc+one'; To = '1.0.0-rc+two'; Preview = $true; Updates = 0 }
+            @{ From = '1.0.0.0-rc'; To = '1.0.0+build'; Preview = $true; Updates = 1 }
+            @{ From = '1.0.0.1-rc'; To = '1.0.0'; Preview = $true; Updates = 0 }
+            @{ From = '1.0.0+beta'; To = '2.0.0-beta'; Preview = $false; Updates = 0 }
+            @{ From = '1.0.0'; To = '1.0.0.0'; Preview = $false; Updates = 0 }
+            @{ From = '1.0'; To = '1.0.0.1'; Preview = $false; Updates = 1 }
+            @{ From = '1.9.0'; To = '1.10.0'; Preview = $false; Updates = 1 }
+        ) {
+            Mock -ModuleName PSPreworkout Get-InstalledPSResource {
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = $From }
+            }
+            Mock -ModuleName PSPreworkout Find-PSResource { [PSCustomObject]@{ Name = 'Package'; Version = $To } }
+
+            $Result = @(Get-ModulesWithUpdate -Name Package -WarningAction Stop)
+            $Result.Count | Should -Be $Updates
+            Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 1 -ParameterFilter { $Prerelease -eq $Preview }
+            if ($Updates) {
+                $Result[0].Version | Should -BeExactly $From
+                $Result[0].OnlineVersion | Should -BeExactly $To
+                $Result[0].IsInstalledPrerelease | Should -Be $Preview
+                $Result[0].IsOnlinePrerelease | Should -Be ($To -like '*-*')
+            }
+        }
+
+        It 'offers <To> for a flag-only prerelease' -ForEach @(
+            @{ To = '1.0.0' }
+            @{ To = '1.0.1-alpha' }
+        ) {
+            Mock -ModuleName PSPreworkout Get-InstalledPSResource {
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0'; IsPrerelease = $true }
+            }
+            Mock -ModuleName PSPreworkout Find-PSResource { [PSCustomObject]@{ Name = 'Package'; Version = $To } }
+
+            $Result = Get-ModulesWithUpdate -Name Package -WarningAction Stop
+            $Result.OnlineVersion | Should -BeExactly $To
+            $Result.IsInstalledPrerelease | Should -BeTrue
+        }
+
+        It 'selects the <Winner> repository for installed labels <First> and <Second>' -ForEach @(
+            @{ First = 'beta.2'; Second = 'beta.10'; Winner = 'Second'; Updates = 1 }
+            @{ First = 'beta.10'; Second = 'beta.2'; Winner = 'First'; Updates = 1 }
+            @{ First = 'beta.2'; Second = $null; Winner = 'Second'; Updates = 0 }
+            @{ First = $null; Second = 'beta.2'; Winner = 'First'; Updates = 0 }
+        ) {
+            Mock -ModuleName PSPreworkout Get-InstalledPSResource {
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0'; IsPrerelease = $true; Prerelease = $First; Repository = 'First' }
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0.0'; IsPrerelease = $true; Prerelease = $Second; Repository = 'Second' }
+            }
+            Mock -ModuleName PSPreworkout Find-PSResource { [PSCustomObject]@{ Name = 'Package'; Version = '1.0.0-beta.11' } }
+
+            @(Get-ModulesWithUpdate -Name Package -WarningAction Stop).Count | Should -Be $Updates
+            Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 1 -ParameterFilter { $Repository -eq $Winner -and $Prerelease }
+        }
+
+        It 'prefers an installed stable release over a flag-only prerelease with the same numeric version' {
+            Mock -ModuleName PSPreworkout Get-InstalledPSResource {
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0.0'; IsPrerelease = $true }
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0'; Repository = 'Stable' }
+            }
+            Mock -ModuleName PSPreworkout Find-PSResource { [PSCustomObject]@{ Name = 'Package'; Version = '1.0.0' } }
+
+            Get-ModulesWithUpdate -Name Package -WarningAction Stop | Should -BeNullOrEmpty
+            Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 1 -ParameterFilter { $Repository -eq 'Stable' -and -not $Prerelease }
+        }
+
+        It 'skips an invalid user version without falling back to AllUsers or losing other updates' {
+            Mock -ModuleName PSPreworkout Get-InstalledPSResource {
+                $Installed = if ($Scope -eq 'CurrentUser') { 'invalid' } else { '1.0.0' }
+                [PSCustomObject]@{ Name = 'Broken'; Type = 'Module'; Version = $Installed }
+            } -ParameterFilter { $Name -contains 'Broken' }
+
+            $Result = Get-ModulesWithUpdate -Name Broken, TestModule -WarningVariable Warnings -WarningAction SilentlyContinue
+            $Result.Name | Should -Be 'TestModule'
+            $Warnings -join ' ' | Should -Match 'Broken'
+            Should -Invoke Get-InstalledPSResource -ModuleName PSPreworkout -Exactly 0 -ParameterFilter { $Scope -eq 'AllUsers' }
+            Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 0 -ParameterFilter { $Name -eq 'Broken' }
+        }
+
+        It 'uses the separate prerelease label when both labels are valid and retains the original version' {
+            Mock -ModuleName PSPreworkout Find-PSResource {
+                [PSCustomObject]@{ Name = 'PreReleaseModule'; Version = '2.0.0-alpha'; Prerelease = 'beta2' }
+            }
+
+            $Result = Get-ModulesWithUpdate -Name PreReleaseModule -WarningAction Stop
+            $Result.OnlineVersion | Should -BeExactly '2.0.0-alpha'
+        }
+
+        It 'warns and skips malformed version <Invalid> with label <Label> while keeping other updates' -ForEach @(
+            @{ Invalid = '2.0.0+'; Label = $null }
+            @{ Invalid = '2.0.0+bad..build'; Label = $null }
+            @{ Invalid = '2.0.0-rc.01'; Label = $null }
+            @{ Invalid = '2.0.0-rc..1'; Label = $null }
+            @{ Invalid = '2.0.0-rc..1'; Label = 'beta2' }
+            @{ Invalid = '2.0.0-beta2'; Label = 'rc..1' }
+        ) {
+            Mock -ModuleName PSPreworkout Find-PSResource {
+                [PSCustomObject]@{ Name = 'PreReleaseModule'; Version = $Invalid; Prerelease = $Label }
+            } -ParameterFilter { $Name -eq 'PreReleaseModule' }
+
+            $Result = Get-ModulesWithUpdate -Name PreReleaseModule, TestModule -WarningVariable Warnings -WarningAction SilentlyContinue
+            $Result.Name | Should -Be 'TestModule'
+            $Warnings -join ' ' | Should -Match 'PreReleaseModule'
+        }
+    }
+
     Context 'Error Handling' {
         It 'Should handle modules not found in repository' {
             Mock -ModuleName PSPreworkout -CommandName Find-PSResource {
