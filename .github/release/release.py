@@ -170,6 +170,26 @@ def plan():
     print(f"Validated {sha}. Packages to publish: {packages}")
 
 
+def check_drafts():
+    # Release Please scans pending merged PRs on live main, even when called for one push.
+    sha, tag = release_target()
+    checkout = subprocess.run(["git", "rev-parse", "HEAD"], check=True, text=True, stdout=subprocess.PIPE)
+    if tag or sha != os.environ["RELEASE_SHA"] or checkout.stdout.strip() != sha:
+        raise ValueError("Draft creation requires the tested push commit")
+    packages = release_changes(sha)
+    if not packages or packages != json.loads(os.environ["PLANNED_PACKAGES"]):
+        raise ValueError("Draft packages disagree with the tested plan")
+    number = merged_proposal(sha, packages)
+    endpoint = f"repos/{REPO}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100"
+    pending = subprocess.run([
+        "gh", "api", "--paginate", endpoint, "--jq",
+        '.[] | select(.merged_at and any(.labels[]; .name == "autorelease: pending")) | .number'
+    ], check=True, text=True, stdout=subprocess.PIPE)
+    # A successful earlier attempt can already have cleared this PR's label.
+    if set(pending.stdout.split()) - {str(number)}:
+        raise ValueError("Another merged release PR is still pending")
+
+
 def files(archive):
     payload = {}
     seen = set()
@@ -325,6 +345,8 @@ if __name__ == "__main__":
     if sys.argv[1] == "check-pr":
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         check_pr(event["pull_request"], release_changes("HEAD"))
+    elif sys.argv[1] == "check-drafts":
+        check_drafts()
     elif sys.argv[1] == "plan":
         plan()
     elif sys.argv[1] in ("prepare", "finish"):

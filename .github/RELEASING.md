@@ -34,7 +34,10 @@ script. Fork authors can run `pwsh -File .github/release/Sync-Versions.ps1` loca
    summaries in the merged PR. Recovery checks the full proposal before
    selecting one tag.
    The shared build runs unit, integration and compatibility tests.
-3. Release Please creates lightweight tags and draft releases. Tags are visible
+3. Before draft creation the workflow rechecks the tested commit, complete
+   proposal and pending merged PRs. Keep the release metadata and configuration
+   unchanged throughout the run. Release Please reads live state after this
+   check and creates lightweight tags and draft releases. Tags are visible
    before publication. Each package has its own publishing job.
 4. GitHub gets the tested module ZIP or script. The Gallery gets the module
    extracted from that ZIP or the same PS1. The job downloads the exact Gallery

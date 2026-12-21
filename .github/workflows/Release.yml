@@ -114,6 +114,12 @@ jobs:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         if: github.event_name == 'push'
         id: app
@@ -123,6 +129,14 @@ jobs:
           # Draft creation also comments on the merged PR and swaps its labels.
           permission-contents: write
           permission-pull-requests: write
+      - name: Recheck the tested proposal before draft creation
+        if: github.event_name == 'push'
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PLANNED_PACKAGES: ${{ needs.plan.outputs.packages }}
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+        run: python3 .github/release/release.py check-drafts
       - name: Tag the merged PR and create drafts only
         if: github.event_name == 'push'
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4

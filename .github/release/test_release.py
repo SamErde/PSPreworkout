@@ -286,3 +286,31 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIn("releases/tag/script-v0.6.1", stream.read())
         self.assertIn("--latest=false", command.call_args.args[0])
         self.assertEqual(command.call_args.kwargs["input"], "## 0.6.1\nScript fix")
+
+    @patch.dict("os.environ", {**event, "RELEASE_SHA": sha})
+    @patch("release.subprocess.run")
+    def test_draft_check_blocks_another_pending_merge(self, command):
+        packages = release.changes(self.baseline, {release.MODULE: "2.2.1", release.SCRIPT: "0.6.1"})
+        with patch.dict("os.environ", {"PLANNED_PACKAGES": json.dumps(packages)}):
+            for pending in ("7\n8\n", "8\n", "7\n", ""):
+                with self.subTest(pending=pending):
+                    command.side_effect = [CompletedProcess([], 0, self.sha)] + self.plan_results(
+                        self.proposal)[1:] + [CompletedProcess([], 0, pending)]
+                    if "8" in pending:
+                        with self.assertRaisesRegex(ValueError, "pending"):
+                            release.check_drafts()
+                    else:
+                        release.check_drafts()
+
+    @patch.dict("os.environ", {**event, "RELEASE_SHA": sha})
+    @patch("release.subprocess.run")
+    def test_drafts_stop_on_changed_checkout_plan_or_merged_body(self, command):
+        packages = release.changes(self.baseline, {release.MODULE: "2.2.1", release.SCRIPT: "0.6.1"})
+        for checkout, planned, pull in [
+            ("b" * 40, packages, self.proposal), (self.sha, packages[:1], self.proposal),
+            (self.sha, packages, {**self.proposal, "body": ""}),
+        ]:
+            with patch.dict("os.environ", {"PLANNED_PACKAGES": json.dumps(planned)}):
+                command.side_effect = [CompletedProcess([], 0, checkout)] + self.plan_results(pull)[1:]
+                with self.assertRaises(ValueError):
+                    release.check_drafts()
