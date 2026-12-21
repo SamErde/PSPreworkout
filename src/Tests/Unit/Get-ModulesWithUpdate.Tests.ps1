@@ -150,9 +150,6 @@ BeforeAll {
     Mock -ModuleName PSPreworkout -CommandName Get-Module {
         return [PSCustomObject]@{ Name = 'Microsoft.PowerShell.PSResourceGet' }
     }
-
-    # Mock all environment-related calls to avoid permission issues
-    # The AllUsers path detection is not critical for basic wildcard testing
 }
 
 Describe 'Get-ModulesWithUpdate' {
@@ -406,67 +403,108 @@ Describe 'Get-ModulesWithUpdate' {
         }
     }
 
-    Context 'Scope Priority Logic' {
+    Context 'Scope priority' {
         BeforeEach {
-            # Mock environment paths for scope detection
-            Mock -ModuleName PSPreworkout -CommandName Get-ChildItem {
-                return @('C:\Program Files\PowerShell\Modules')
-            } -ParameterFilter { $Path -like '*Machine*' }
+            Mock -ModuleName PSPreworkout -CommandName Get-InstalledPSResource {
+                if ($Name -contains 'Bad?') {
+                    Write-Error 'Unsupported pattern' -ErrorAction SilentlyContinue -ErrorId ErrorFilteringNamesForUnsupportedWildcards
+                }
+                if ($Name -contains 'Missing*') {
+                    Write-Error 'No match' -ErrorAction SilentlyContinue -ErrorId InstalledPackageNotFound
+                }
+
+                if ($Name -contains 'Dual' -or $Name -contains 'D*') {
+                    if ($Scope -ne 'AllUsers') {
+                        foreach ($Version in '1.0.0', '1.10.0', '1.9.0') {
+                            [PSCustomObject]@{
+                                Name = 'Dual'
+                                Version = [version]$Version
+                                Type = 'Module'
+                                Repository = 'UserRepo'
+                                IsPrerelease = $false
+                            }
+                        }
+                    }
+                    if ($Scope -ne 'CurrentUser') {
+                        [PSCustomObject]@{ Name = 'DUAL'; Version = [version]'3.0.0'; Type = 'Module'; Repository = 'MachineRepo' }
+                    }
+                }
+                if ($Name -contains 'Values' -or $Name -contains 'V*') {
+                    if ($Scope -eq 'CurrentUser') {
+                        [PSCustomObject]@{ Name = 'Values'; Version = [version]'5.0.0'; Type = 'Script' }
+                    } else {
+                        foreach ($Version in '1.0.0', '1.5.0', '1.2.0') {
+                            [PSCustomObject]@{
+                                Name = 'Values'
+                                Version = [version]$Version
+                                Type = 'Module'
+                                Repository = 'MachineRepo'
+                                IsPrerelease = $false
+                            }
+                        }
+                    }
+                }
+            }
+            Mock -ModuleName PSPreworkout -CommandName Find-PSResource {
+                [PSCustomObject]@{ Name = $Name; Version = [version]'2.0.0'; IsPrerelease = $false }
+            }
         }
 
-        It 'Should prioritize CurrentUser scope over AllUsers scope' {
+        It 'Checks the highest user version and its repository even when AllUsers has a newer version' {
+            $Output = Get-ModulesWithUpdate -Name Dual -Verbose 4>&1
+            $Result = @($Output | Where-Object { $_ -isnot [System.Management.Automation.VerboseRecord] })
+
+            $Result.Count | Should -Be 1
+            $Result[0].Version | Should -Be ([version]'1.10.0')
+            $Result[0].Repository | Should -Be 'UserRepo'
+            $Output -join ' ' | Should -Match 'CurrentUser.*1\.10\.0'
+            Should -Invoke Get-InstalledPSResource -ModuleName PSPreworkout -Exactly 1 -ParameterFilter { $Scope -eq 'CurrentUser' }
+            Should -Invoke Get-InstalledPSResource -ModuleName PSPreworkout -Exactly 0 -ParameterFilter { $Scope -eq 'AllUsers' }
+            Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 1 -ParameterFilter { $Repository -eq 'UserRepo' }
+        }
+
+        It 'Falls back to the highest AllUsers module when the user has only a script' {
+            $Output = Get-ModulesWithUpdate -Name Values -Verbose 4>&1
+            $Result = $Output | Where-Object { $_ -isnot [System.Management.Automation.VerboseRecord] }
+
+            $Result.Version | Should -Be ([version]'1.5.0')
+            $Result.Repository | Should -Be 'MachineRepo'
+            $Output -join ' ' | Should -Match 'AllUsers.*1\.5\.0'
+            Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 1 -ParameterFilter { $Repository -eq 'MachineRepo' }
+        }
+
+        It 'Preserves matches across both scopes and ignores missing patterns in a wildcard batch' {
+            $Result = Get-ModulesWithUpdate -Name 'V*', 'Missing*', 'D*' -ErrorAction Stop
+
+            $Result.Name | Should -Be @('Dual', 'Values')
+            $Result.Version | Should -Be @([version]'1.10.0', [version]'1.5.0')
+            Should -Invoke Get-InstalledPSResource -ModuleName PSPreworkout -Exactly 2
+            Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 2
+        }
+
+        It 'Reports an unsupported pattern once and keeps valid matches on Continue' {
+            $Output = Get-ModulesWithUpdate -Name 'Bad?', 'D*' -ErrorAction Continue 2>&1
+            $Errors = @($Output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
+
+            $Errors.Count | Should -Be 1
+            $Errors[0].FullyQualifiedErrorId | Should -Match '^ErrorFilteringNamesForUnsupportedWildcards,'
+            $Output.Name | Should -Be 'Dual'
+        }
+
+        It 'Honors Stop for an unsupported pattern' {
+            { Get-ModulesWithUpdate -Name 'Bad?', 'D*' -ErrorAction Stop } | Should -Throw '*Unsupported pattern*'
+            Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 0
+        }
+
+        It 'Does not fall back to AllUsers after a discovery failure mixed with a miss' {
             Mock -ModuleName PSPreworkout -CommandName Get-InstalledPSResource {
-                return @(
-                    [PSCustomObject]@{
-                        Name = 'DualScopeModule'
-                        Version = [version]'1.0.0'
-                        Type = 'Module'
-                        Repository = 'PSGallery'
-                        Description = 'Test module'
-                        Author = 'Test'
-                        CompanyName = 'Test'
-                        Copyright = '(c) Test'
-                        PublishedDate = [datetime]'2024-01-01'
-                        InstalledDate = [datetime]'2024-01-01'
-                        InstalledLocation = 'C:\Program Files\PowerShell\Modules\DualScopeModule\1.0.0'  # AllUsers
-                        IsPrerelease = $false
-                        Prerelease = $null
-                    },
-                    [PSCustomObject]@{
-                        Name = 'DualScopeModule'
-                        Version = [version]'1.1.0'
-                        Type = 'Module'
-                        Repository = 'PSGallery'
-                        Description = 'Test module'
-                        Author = 'Test'
-                        CompanyName = 'Test'
-                        Copyright = '(c) Test'
-                        PublishedDate = [datetime]'2024-01-01'
-                        InstalledDate = [datetime]'2024-01-01'
-                        InstalledLocation = 'C:\Users\Test\Documents\PowerShell\Modules\DualScopeModule\1.1.0'  # CurrentUser
-                        IsPrerelease = $false
-                        Prerelease = $null
-                    }
-                )
-            } -ParameterFilter { $Name -eq 'DualScopeModule' }
+                Write-Error 'No match' -ErrorAction SilentlyContinue -ErrorId InstalledPackageNotFound
+                Write-Error 'Access denied' -ErrorAction SilentlyContinue -ErrorId PermissionDenied
+            } -ParameterFilter { $Scope -eq 'CurrentUser' }
 
-            Mock -ModuleName PSPreworkout -CommandName Find-PSResource {
-                return [PSCustomObject]@{
-                    Name = 'DualScopeModule'
-                    Version = [version]'1.2.0'
-                    Repository = 'PSGallery'
-                    Description = 'Test module'
-                    Author = 'Test'
-                    IsPrerelease = $false
-                    Prerelease = $null
-                    ReleaseNotes = 'Test'
-                }
-            } -ParameterFilter { $Name -eq 'DualScopeModule' }
-
-            $Result = Get-ModulesWithUpdate -Name 'DualScopeModule'
-
-            # Should use CurrentUser version (1.1.0) not AllUsers version (1.0.0)
-            $Result.Version | Should -Be ([version]'1.1.0')
+            { Get-ModulesWithUpdate -Name Dual } | Should -Throw '*Access denied*'
+            Should -Invoke Get-InstalledPSResource -ModuleName PSPreworkout -Exactly 0 -ParameterFilter { $Scope -eq 'AllUsers' }
+            Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 0
         }
     }
 }
