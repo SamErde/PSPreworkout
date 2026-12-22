@@ -24,6 +24,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Keep checkout-controlled tests off the runner that receives the project token.
+  test-adapter:
+    name: Test the Trivy adapter
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the Trivy inventory adapter
+        run: python3 -I -B -m unittest discover -s .github/cicd-scripts -p test_codacy_docker.py
+
   codacy-security-scan:
     permissions:
       contents: read # for actions/checkout to fetch code
@@ -44,8 +65,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test the Trivy inventory adapter
-        run: python3 -I -B -m unittest discover -s .github/cicd-scripts -p test_codacy_docker.py
+      # Update this digest only after reviewing changes to the adapter.
+      - name: Verify the Trivy adapter
+        shell: bash
+        run: |
+          git show HEAD:.github/cicd-scripts/codacy_docker.py > "$RUNNER_TEMP/codacy_docker.py"
+          cd "$RUNNER_TEMP"
+          echo '5b7e5ab08c58afdab9d9a7f621c11d85237cf59914c3111747cd877bd098a9e9  codacy_docker.py' | sha256sum --check
+          chmod 700 codacy_docker.py
 
       # The composite action pins CLI 7.9.25, which rejects even unwrapped CycloneDX 1.7.
       - name: Verify Codacy Analysis CLI 7.10.7
@@ -58,10 +85,11 @@ jobs:
           echo '79d6f3d0c88bcdaeb229bedc4ab0e149b5b59c41f0d40fb4a6857b10fff131bd  codacy.jar' | sha256sum --check
 
       - name: Run Codacy Analysis CLI
+        id: scan
         shell: bash
         env:
           CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
-          CODACY_DOCKER_BIN: ${{ github.workspace }}/.github/cicd-scripts/codacy_docker.py
+          CODACY_DOCKER_BIN: ${{ runner.temp }}/codacy_docker.py
           COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           # Keep the CLI wrapper's local-only Docker requirement.
@@ -79,41 +107,65 @@ jobs:
           status=0
           java -jar "$RUNNER_TEMP/codacy.jar" analyze --verbose \
             --skip-commit-uuid-validation --commit-uuid "$COMMIT_SHA" \
-            --format sarif --output results.sarif --gh-code-scanning-compat \
+            --format sarif --output "$state/results.sarif" --gh-code-scanning-compat \
             --fail-if-incomplete --max-allowed-issues 2147483647 >"$state/cli.log" 2>&1 || status=$?
 
+          if [[ -s "$state/results.sarif" ]]; then
+            echo "directory=$state" >> "$GITHUB_OUTPUT"
+          fi
+
           # A rejected record alone does not set the CLI exit code.
-          awk '
+          parser_status=0
+          awk -v status="$status" '
+            /Failed to parse output:/ { errors++; next }
+            status && /Could not get tools|Could not get remote project configuration|configuration file error/ {
+              config = 1
+            }
+            status && /Failed (analysis|metrics|duplication) for / { analyzer = 1 }
+            status && /Could not access project files/ { files = 1 }
             match($0, /Completed analysis for [a-zA-Z0-9_-]+ with [0-9]+ results/) {
               print substr($0, RSTART, RLENGTH)
             }
-            /Failed to parse output:/ { errors++ }
             END {
+              if (config) print "::error::Codacy could not load analyzer configuration."
+              if (analyzer) print "::error::Codacy reported an analyzer execution failure."
+              if (files) print "::error::Codacy could not read project files."
               if (errors) {
                 print "::error::Codacy failed to parse " errors " output records."
                 exit 1
               }
             }
-          ' "$state/cli.log"
+          ' "$state/cli.log" || parser_status=$?
           if (( status )); then
             echo "::error::Codacy analysis failed with exit code $status."
             exit "$status"
           fi
+          if (( parser_status )); then
+            exit "$parser_status"
+          fi
           if [[ -e "$state/invalid" || ! -e "$state/inventory" ]]; then
             echo "::error::Missing or invalid Trivy CycloneDX inventory."
+            exit 1
+          fi
+          if [[ ! -s "$state/results.sarif" ]]; then
+            echo "::error::Codacy did not produce a SARIF report."
             exit 1
           fi
           echo "Verified Trivy CycloneDX output."
 
       # Codacy emits one run per tool/language; GitHub requires one run per tool/category.
       - name: Combine SARIF runs for each analyzer
-        if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
-        shell: python
+        id: combine
+        if: ${{ !cancelled() && steps.scan.outputs.directory != '' }}
+        env:
+          SCAN_DIR: ${{ steps.scan.outputs.directory }}
+        shell: python3 -I {0}
         run: |
           import json
+          import os
           from pathlib import Path
 
-          path = Path("results.sarif")
+          path = Path(os.environ["SCAN_DIR"]) / "results.sarif"
           report = json.loads(path.read_text(encoding="utf-8"))
           combined = {}
           for run in report["runs"]:
@@ -141,14 +193,14 @@ jobs:
                   target["results"].append(result)
               target["invocations"].extend(run.get("invocations", []))
           report["runs"] = list(combined.values())
-          Path("results-combined.sarif").write_text(json.dumps(report), encoding="utf-8")
+          path.with_name("results-combined.sarif").write_text(json.dumps(report), encoding="utf-8")
           print(f"Prepared {len(report['runs'])} analyzer runs with "
                 f"{sum(len(run['results']) for run in report['runs'])} findings.")
 
       # Preserve available findings even when strict mode reports an incomplete scan.
       # The failed analysis step still fails the job.
       - name: Upload SARIF results file
-        if: ${{ !cancelled() && hashFiles('results-combined.sarif') != '' }}
+        if: ${{ !cancelled() && steps.combine.outcome == 'success' }}
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          sarif_file: results-combined.sarif
+          sarif_file: ${{ steps.scan.outputs.directory }}/results-combined.sarif

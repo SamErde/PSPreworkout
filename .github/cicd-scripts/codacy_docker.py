@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 
@@ -67,7 +68,20 @@ def main(args):
     if not is_trivy_run(args):
         os.execvp("docker", ["docker", *args])
     with subprocess.Popen(["docker", *args], stdout=subprocess.PIPE) as child:
+        # The CLI terminates its direct child on timeout. Pass that on to Docker.
+        terminated = False
+
+        def stop(_signum, _frame):
+            nonlocal terminated
+            terminated = True
+            child.terminate()
+
+        signal.signal(signal.SIGTERM, stop)
         forward(child.stdout, sys.stdout.buffer, Path(os.environ["CODACY_SCAN_STATE"]))
+    if child.returncode < 0:
+        return 128 - child.returncode
+    if terminated and child.returncode == 0:
+        return 128 + signal.SIGTERM
     return child.returncode
 
 
