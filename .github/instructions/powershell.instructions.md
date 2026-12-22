@@ -75,7 +75,7 @@ function Get-UserProfile {
   - Enable tab completion where possible
 
 - **Switch Parameters:**
-  - Use [switch] for boolean flags
+  - Use `[switch]` for boolean flags
   - Avoid $true/$false parameters
   - Default to $false when omitted
   - Use clear action names

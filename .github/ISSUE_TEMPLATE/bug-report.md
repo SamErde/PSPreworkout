@@ -22,10 +22,10 @@ assignees: SamErde
 <!--- Provide a link to a live example, or an unambiguous set of steps to -->
 <!--- reproduce this bug. Include code to reproduce, if relevant -->
 
-1.
-2.
-3.
-4.
+1. Describe the starting environment.
+2. Show the command and sample input, with sensitive values removed.
+3. Describe any further steps needed to trigger the problem.
+4. Include the resulting output or error, with sensitive values removed.
 
 ## Context (Environment)
 <!--- How has this issue affected you? What are you trying to accomplish? -->

@@ -29,7 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The release workflow uses the tested module ZIP for both GitHub and the PowerShell Gallery.
   [#318](https://github.com/SamErde/PSPreworkout/pull/318)
 
-## [2.2.0] - 2026-09-14
+## [2.2.0](https://github.com/SamErde/PSPreworkout/releases/tag/v2.2.0) - 2026-09-14
 
 ### Added
 
@@ -53,7 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [2.1.1] - 2026-05-11
+## [2.1.1](https://github.com/SamErde/PSPreworkout/releases/tag/v2.1.1) - 2026-05-11
 
 ### Changed
 
@@ -65,7 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v2.1.0...v2.1.1)
 
-## [2.1.0] - 2025-12-04
+## [2.1.0](https://github.com/SamErde/PSPreworkout/releases/tag/v2.1.0) - 2025-12-04
 
 ### Added
 
@@ -97,7 +97,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 >
 > Interactive Microsoft Graph search tool using console GUI for various Microsoft 365 and Azure AD object types.
 
-## [2.0.0] - 2025-11-26
+## [2.0.0](https://github.com/SamErde/PSPreworkout/releases/tag/v2.0.0) - 2025-11-26
 
 ### Removed
 
@@ -131,7 +131,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.9.11...v2.0.0)
 
-## [1.9.11] - 2025-07-31
+## [1.9.11](https://github.com/SamErde/PSPreworkout/releases/tag/v1.9.11) - 2025-07-31
 
 This release fixes a bug in `Get-ModulesWithUpdate`.
 
@@ -141,7 +141,7 @@ This release fixes a bug in `Get-ModulesWithUpdate`.
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.9.10...v1.9.11)
 
-## [1.9.10] - 2025-07-29
+## [1.9.10](https://github.com/SamErde/PSPreworkout/releases/tag/v1.9.10) - 2025-07-29
 
 This release includes a major refactor of `Get-ModulesWithUpdate` to better handle prerelease versions and improve performance.
 
@@ -156,7 +156,7 @@ This release includes a major refactor of `Get-ModulesWithUpdate` to better hand
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.9.7...v1.9.10)
 
-## [1.9.7] - 2025-07-15
+## [1.9.7](https://github.com/SamErde/PSPreworkout/releases/tag/v1.9.7) - 2025-07-15
 
 ### Changed
 
@@ -168,7 +168,7 @@ This release includes a major refactor of `Get-ModulesWithUpdate` to better hand
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.9.6...v1.9.7)
 
-## [1.9.6] - 2025-07-12
+## [1.9.6](https://github.com/SamErde/PSPreworkout/releases/tag/v1.9.6) - 2025-07-12
 
 In this release, @JakeHildreth contributed a slick new utility function for analyzing hashtable data types. Thanks, Jake! 💛👊
 
@@ -188,7 +188,7 @@ Some minor improvements were also made to other functions and documentation.
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.9.5...v1.9.6)
 
-## [1.9.5] - 2025-07-02
+## [1.9.5](https://github.com/SamErde/PSPreworkout/releases/tag/v1.9.5) - 2025-07-02
 
 This maintenance release fixes a syntax error in the module manifest, adds error handling to more operations, and enhances cross-platform compatibility.
 
@@ -204,13 +204,13 @@ This maintenance release fixes a syntax error in the module manifest, adds error
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.9.4...v1.9.5)
 
-## [1.9.4] - 2025-06-23
+## [1.9.4](https://github.com/SamErde/PSPreworkout/releases/tag/v1.9.4) - 2025-06-23
 
 This release fixes a bug in `Get-ModulesWithUpdate` in which it failed to check some prerelease module versions.
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.9.3...v1.9.4)
 
-## [1.9.3] - 2025-06-09
+## [1.9.3](https://github.com/SamErde/PSPreworkout/releases/tag/v1.9.3) - 2025-06-09
 
 This release fixes a problem in the `New-ScriptFromTemplate` function that occured when the template was moved from the Public folder to the Resources folder.
 
@@ -224,7 +224,7 @@ This release fixes a problem in the `New-ScriptFromTemplate` function that occur
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.9.2...v1.9.3)
 
-## [1.9.2] - 2025-06-03
+## [1.9.2](https://github.com/SamErde/PSPreworkout/releases/tag/v1.9.2) - 2025-06-03
 
 ### Fixed
 
@@ -235,7 +235,7 @@ This release fixes two code quality issues that caused `New-Credential` and `Get
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.9.0...v1.9.2)
 
-## [1.9.0] - 2025-06-03
+## [1.9.0](https://github.com/SamErde/PSPreworkout/releases/tag/v1.9.0) - 2025-06-03
 
 ### Added
 
@@ -245,7 +245,7 @@ This release adds a new function with custom formatting to show updates that ava
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.8.3...v1.9.0)
 
-## [1.8.3] - 2025-02-26
+## [1.8.3](https://github.com/SamErde/PSPreworkout/releases/tag/v1.8.3) - 2025-02-26
 
 ### Fixed
 
@@ -256,7 +256,7 @@ This release adds a new function with custom formatting to show updates that ava
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.8.0...v1.8.3)
 
-## [1.8.0] - 2025-02-24
+## [1.8.0](https://github.com/SamErde/PSPreworkout/releases/tag/v1.8.0) - 2025-02-24
 
 This release adds improved error handling to several functions, a new `Get-CommandHistory` function, and improvements to project workflows.
 
@@ -272,7 +272,7 @@ This release adds improved error handling to several functions, a new `Get-Comma
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.7.2...v1.8.0)
 
-## [1.7.2] - 2025-02-19
+## [1.7.2](https://github.com/SamErde/PSPreworkout/releases/tag/v1.7.2) - 2025-02-19
 
 ### Fixed
 
@@ -281,7 +281,7 @@ This release adds improved error handling to several functions, a new `Get-Comma
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.7.1...v1.7.2)
 
-## [1.7.1] - 2025-01-31
+## [1.7.1](https://github.com/SamErde/PSPreworkout/releases/tag/v1.7.1) - 2025-01-31
 
 ### Changed
 
@@ -292,7 +292,7 @@ This release adds improved error handling to several functions, a new `Get-Comma
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.6.0...v1.7.1)
 
-## [1.6.0] - 2024-11-15
+## [1.6.0](https://github.com/SamErde/PSPreworkout/releases/tag/v1.6.0) - 2024-11-15
 
 This release is focused on enhancements that make the existing functions more usable and flexible.
 
@@ -307,7 +307,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.6.0...v1.5.0)
 
-## [1.5.0] - 2024-11-04
+## [1.5.0](https://github.com/SamErde/PSPreworkout/releases/tag/v1.5.0) - 2024-11-04
 
 This release is focused on enhancements that make the existing functions more usable and flexible. The main changes are refactoring Get-EnvironmentVariable and Out-JsonFile.
 
@@ -321,7 +321,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.5.0...v1.4.9)
 
-## [1.4.9] - 2024-10-25
+## [1.4.9](https://github.com/SamErde/PSPreworkout/releases/tag/v1.4.9) - 2024-10-25
 
 ### Fixed
 
@@ -333,7 +333,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.4.9...v1.4.8)
 
-## [1.4.8] - 2024-10-24
+## [1.4.8](https://github.com/SamErde/PSPreworkout/releases/tag/v1.4.8) - 2024-10-24
 
 ### Fixed
 
@@ -341,7 +341,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.4.8...v1.4.7)
 
-## [1.4.7] - 2024-10-23
+## [1.4.7](https://github.com/SamErde/PSPreworkout/releases/tag/v1.4.7) - 2024-10-23
 
 ### Changed
 
@@ -349,7 +349,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.4.7...v1.4.6)
 
-## [1.4.6] - 2024-10-22
+## [1.4.6](https://github.com/SamErde/PSPreworkout/releases/tag/v1.4.6) - 2024-10-22
 
 ### Added
 
@@ -357,7 +357,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.4.6...v1.4.3)
 
-## [1.4.3] - 2024-10-16
+## [1.4.3](https://github.com/SamErde/PSPreworkout/releases/tag/v1.4.3) - 2024-10-16
 
 ### Fixed
 
@@ -365,7 +365,7 @@ This release is focused on enhancements that make the existing functions more us
 
 *Full Changelog*: [v1.4.2...v1.4.3](https://github.com/SamErde/PSPreworkout/compare/v1.4.2...v1.4.3)
 
-## [1.4.2] - 2024-10-15
+## [1.4.2](https://github.com/SamErde/PSPreworkout/releases/tag/v1.4.2) - 2024-10-15
 
 ### Changed
 
@@ -374,7 +374,7 @@ This release is focused on enhancements that make the existing functions more us
 
 *Full Changelog*: [v1.4.1...v1.4.2](https://github.com/SamErde/PSPreworkout/compare/v1.4.1...v1.4.2)
 
-## [1.4.1] - 2024-10-14
+## [1.4.1](https://github.com/SamErde/PSPreworkout/releases/tag/v1.4.1) - 2024-10-14
 
 ### Fixed
 
@@ -383,7 +383,7 @@ This release is focused on enhancements that make the existing functions more us
 
 *Full Changelog*: [v1.4.0...v1.4.1](https://github.com/SamErde/PSPreworkout/compare/v1.4.0...v1.4.1)
 
-## [1.4.0] - 2024-10-14
+## [1.4.0](https://github.com/SamErde/PSPreworkout/releases/tag/v1.4.0) - 2024-10-14
 
 ### Added
 
@@ -397,7 +397,7 @@ This release is focused on enhancements that make the existing functions more us
 
 *Full Changelog*: [v1.3.1...v1.4.0](https://github.com/SamErde/PSPreworkout/compare/v1.3.1...v1.4.0)
 
-## [1.3.1] - 2024-10-10
+## [1.3.1](https://github.com/SamErde/PSPreworkout/releases/tag/v1.3.1) - 2024-10-10
 
 ### Added
 
@@ -417,7 +417,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.3.1...v1.2.5)
 
-## [1.2.5] - 2024-09-16
+## [1.2.5](https://github.com/SamErde/PSPreworkout/releases/tag/v1.2.5) - 2024-09-16
 
 ### Changed
 
@@ -429,7 +429,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.2.5...v1.2.4)
 
-## [1.2.4] - 2024-09-13
+## [1.2.4](https://github.com/SamErde/PSPreworkout/releases/tag/v1.2.4) - 2024-09-13
 
 ### Fixed
 
@@ -438,7 +438,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.2.4...v1.2.2)
 
-## [1.2.2] - 2024-09-13
+## [1.2.2](https://github.com/SamErde/PSPreworkout/releases/tag/v1.2.2) - 2024-09-13
 
 ### Added
 
@@ -448,7 +448,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.2.2...v1.1.2)
 
-## [1.1.2] - 2024-09-12
+## [1.1.2](https://github.com/SamErde/PSPreworkout/releases/tag/v1.1.2) - 2024-09-12
 
 ### Changed
 
@@ -457,7 +457,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v1.1.2...v1.1.1)
 
-## [1.1.0] - 2024-09-11
+## [1.1.0](https://github.com/SamErde/PSPreworkout/releases/tag/v1.1.0) - 2024-09-11
 
 ### Changed
 
@@ -474,7 +474,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v0.4.1...v1.1.1)
 
-## [0.4.1] - 2024-09-09
+## [0.4.1](https://github.com/SamErde/PSPreworkout/releases/tag/v0.4.1) - 2024-09-09
 
 ### Changed
 
@@ -482,7 +482,7 @@ This release is focused on enhancements that make the existing functions more us
 
 [*Full Changelog*](https://github.com/SamErde/PSPreworkout/compare/v0.3.2...v0.4.1)
 
-## [0.3.2] - 2024-09-06
+## [0.3.2](https://github.com/SamErde/PSPreworkout/tree/v0.3.2) - 2024-09-06
 
 ### Changed
 
@@ -496,39 +496,3 @@ This release is focused on enhancements that make the existing functions more us
 - Add `Initialize-Configuration`
 
 *Initial release.*
-
-[0.3.2]: https://github.com/SamErde/PSPreworkout/tag/v0.3.2
-[0.4.1]: https://github.com/SamErde/PSPreworkout/tag/v0.4.1
-[1.1.0]: https://github.com/SamErde/PSPreworkout/tag/v1.1.0
-[1.1.2]: https://github.com/SamErde/PSPreworkout/tag/v1.1.2
-[1.2.2]: https://github.com/SamErde/PSPreworkout/tag/v1.2.2
-[1.2.4]: https://github.com/SamErde/PSPreworkout/tag/v1.2.4
-[1.2.5]: https://github.com/SamErde/PSPreworkout/tag/v1.2.5
-[1.3.1]: https://github.com/SamErde/PSPreworkout/tag/v1.3.1
-[1.4.0]: https://github.com/SamErde/PSPreworkout/tag/v1.4.0
-[1.4.1]: https://github.com/SamErde/PSPreworkout/tag/v1.4.1
-[1.4.2]: https://github.com/SamErde/PSPreworkout/tag/v1.4.2
-[1.4.3]: https://github.com/SamErde/PSPreworkout/tag/v1.4.3
-[1.4.6]: https://github.com/SamErde/PSPreworkout/tag/v1.4.6
-[1.4.7]: https://github.com/SamErde/PSPreworkout/tag/v1.4.7
-[1.4.8]: https://github.com/SamErde/PSPreworkout/tag/v1.4.8
-[1.4.9]: https://github.com/SamErde/PSPreworkout/tag/v1.4.9
-[1.5.0]: https://github.com/SamErde/PSPreworkout/tag/v1.5.0
-[1.6.0]: https://github.com/SamErde/PSPreworkout/tag/v1.6.0
-[1.7.1]: https://github.com/SamErde/PSPreworkout/tag/v1.7.1
-[1.7.2]: https://github.com/SamErde/PSPreworkout/tag/v1.7.2
-[1.8.0]: https://github.com/SamErde/PSPreworkout/tag/v1.8.0
-[1.8.3]: https://github.com/SamErde/PSPreworkout/tag/v1.8.3
-[1.9.0]: https://github.com/SamErde/PSPreworkout/tag/v1.9.0
-[1.9.2]: https://github.com/SamErde/PSPreworkout/tag/v1.9.2
-[1.9.3]: https://github.com/SamErde/PSPreworkout/tag/v1.9.3
-[1.9.4]: https://github.com/SamErde/PSPreworkout/tag/v1.9.4
-[1.9.5]: https://github.com/SamErde/PSPreworkout/tag/v1.9.5
-[1.9.6]: https://github.com/SamErde/PSPreworkout/tag/v1.9.6
-[1.9.7]: https://github.com/SamErde/PSPreworkout/tag/v1.9.7
-[1.9.10]: https://github.com/SamErde/PSPreworkout/tag/v1.9.10
-[1.9.11]: https://github.com/SamErde/PSPreworkout/tag/v1.9.11
-[2.0.0]: https://github.com/SamErde/PSPreworkout/tag/v2.0.0
-[2.1.0]: https://github.com/SamErde/PSPreworkout/tag/v2.1.0
-[2.1.1]: https://github.com/SamErde/PSPreworkout/tag/v2.1.1
-[2.2.0]: https://github.com/SamErde/PSPreworkout/tag/v2.2.0
