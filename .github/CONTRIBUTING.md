@@ -35,6 +35,28 @@ set `$env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'` in `BeforeAll` before importing 
 module. For other manual development sessions, set this variable before invoking
 PSPreworkout commands.
 
+## Updating command help
+
+Keep the PlatyPS 2024-05-01 command pages in `docs/` under review alongside the
+public functions. The module build stages legacy help for XML separately.
+For a new command, use `New-MarkdownCommandHelp` from Microsoft.PowerShell.PlatyPS
+in a temporary folder. Review the syntax, aliases, types, descriptions and links
+before copying the page. Keep the required headings, including an empty
+`## RELATED LINKS` when there are no links. Do not replace curated pages with a
+raw export. Release automation maintains the script version in `Update-AllTheThings.md`.
+
+Start each comment-based `.EXAMPLE` with the complete command, then use a blank
+line before the explanation. The following commands refresh just the examples and
+check the rendered pages from the repository root with PowerShell 7 and Python 3.12.
+
+```powershell
+$env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'
+./src/Sync-CommandExamples.ps1 -Update
+python -m pip install --require-hashes -r docs/requirements.txt
+zensical build
+./src/Sync-CommandExamples.ps1 -SitePath site
+```
+
 ## Updating module exports
 
 Put each public function in its own file under `src/PSPreworkout/Public`.

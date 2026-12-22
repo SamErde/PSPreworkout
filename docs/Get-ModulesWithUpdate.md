@@ -40,18 +40,27 @@ Otherwise, it only checks for stable updates.
 
 ### EXAMPLE 1
 
+```powershell
 Get-ModulesWithUpdate
+```
+
 This command retrieves all installed PowerShell modules and checks for updates in their source repository.
 
 ### EXAMPLE 2
 
+```powershell
 Get-ModulesWithUpdate -PassThru
-This command checks all installed modules for updates. It returns PSModuleInfo objects to the pipeline and displays
+```
+
+This command checks all installed modules for updates. It returns module details to the pipeline and displays
 console output about available updates.
 
 ### EXAMPLE 3
 
+```powershell
 Get-ModulesWithUpdate -Name 'Pester', 'PSScriptAnalyzer' -PassThru | Update-PSResource
+```
+
 This command checks specific modules for updates, displays console output about available updates, and pipes the
 results to Update-PSResource.
 
@@ -112,15 +121,15 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
-### System.Collections.Generic.List`1[[System.String, System.Private.CoreLib, Version=9.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]
+### System.Collections.Generic.List`1\[\[System.String, System.Private.CoreLib, Version=9.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e\]\]
 
-{{ Fill in the Description }}
+Supply the module names to check for updates.
 
 ## OUTPUTS
 
 ### System.Management.Automation.PSObject
 
-{{ Fill in the Description }}
+Each result describes an installed module and the newer version available from its repository.
 
 ## NOTES
 
@@ -140,8 +149,4 @@ To Do:
 Find-PSResource can return multiple results in one request.
 - Add parameter for specifying specific repositories to check.
 
-
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

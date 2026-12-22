@@ -38,7 +38,9 @@ systems experience while trying to add Windows Capabilities.
 
 ### EXAMPLE 1
 
+```powershell
 Install-PowerShellISE
+```
 
 ## PARAMETERS
 
@@ -56,6 +58,3 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

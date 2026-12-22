@@ -20,15 +20,18 @@
 
     .EXAMPLE
     Get-ModulesWithUpdate
+
     This command retrieves all installed PowerShell modules and checks for updates in their source repository.
 
     .EXAMPLE
     Get-ModulesWithUpdate -PassThru
-    This command checks all installed modules for updates. It returns PSModuleInfo objects to the pipeline and displays
+
+    This command checks all installed modules for updates. It returns module details to the pipeline and displays
     console output about available updates.
 
     .EXAMPLE
     Get-ModulesWithUpdate -Name 'Pester', 'PSScriptAnalyzer' -PassThru | Update-PSResource
+
     This command checks specific modules for updates, displays console output about available updates, and pipes the
     results to Update-PSResource.
 

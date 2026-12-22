@@ -38,16 +38,14 @@ function Get-HashtableValueType {
 
     .EXAMPLE
     $config = @{ "Server Name" = "web01"; Port = 8080; SSL = $true }
-    Get-HashtableValueType $config -Key <TAB>
+    Get-HashtableValueType $config -Key 'Server Name'
 
-    Shows tab completion for keys, including proper quoting for keys with spaces.
+    To try key completion, type a space after -Key and press Tab. Keys with spaces are quoted.
 
     .NOTES
     This function is useful for debugging hashtables and understanding the data types of their values.
     The output includes custom formatting via PSPreworkout.Format.ps1xml for improved readability.
-
-    .LINK
-    about_Hashtables
+    See https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_hash_tables
     #>
     [CmdletBinding()]
     param (

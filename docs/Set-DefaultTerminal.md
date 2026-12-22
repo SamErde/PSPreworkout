@@ -36,7 +36,9 @@ or Windows Terminal (default).
 
 ### EXAMPLE 1
 
+```powershell
 Set-DefaultTerminal -Name 'WindowsTerminal'
+```
 
 ## PARAMETERS
 
@@ -119,6 +121,3 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

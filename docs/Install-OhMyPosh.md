@@ -37,7 +37,9 @@ This script exists as an exercise and is not intended for production use.
 
 ### EXAMPLE 1
 
+```powershell
 Install-OhMyPosh
+```
 
 ## PARAMETERS
 
@@ -153,8 +155,4 @@ Author: Sam Erde
 Version: 0.1.0
 Modified: 2024-10-23
 
-
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

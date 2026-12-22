@@ -10,6 +10,7 @@
     The object to show.
 
     .EXAMPLE
+    $Object = [PSCustomObject]@{ Name = 'Desk'; Width = $null }
     Show-WithoutEmptyProperty -Object $Object
 
     .EXAMPLE
@@ -20,10 +21,9 @@
         Colors = @('Black', 'Gray')
         Adjustable = $true
     }
-    $Object = New-Object -TypeName PSObject -Property $Desk
-    Show-WithoutEmptyProperty -Object $Object
+    Show-WithoutEmptyProperty -Object $Desk
 
-    This example creates an object from a hash table and then shows that object's properties that have values.
+    This example shows the Model, Colors and Adjustable properties and omits the two null dimensions.
 
     .EXAMPLE
     Show-WithoutEmptyProperty -Object (Get-Item $HOME)
@@ -31,14 +31,14 @@
     This example gets the home folder object while invoking the function.
 
     .EXAMPLE
-    $Object | Show-WithoutEmptyProperty
+    Get-Item $HOME | Show-WithoutEmptyProperty
 
     This example shows how an object can be piped to the function.
 
     .EXAMPLE
     Get-ChildItem $HOME | Select-Object -First 1 | Show-WithoutEmptyProperty
 
-    This example gets the home folder object and pipes it to the Show-WithoutEmptyProperty function.
+    This example pipes the first item in the home folder to Show-WithoutEmptyProperty.
 
     .NOTES
     I am grateful to Jeffrey Hicks for guiding me towards an understanding of how to complete this function and for

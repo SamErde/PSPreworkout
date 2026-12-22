@@ -36,7 +36,9 @@ This will create one if it does not already exist.
 
 ### EXAMPLE 1
 
+```powershell
 Edit-WinGetSettingsFile
+```
 
 ## PARAMETERS
 
@@ -54,6 +56,3 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

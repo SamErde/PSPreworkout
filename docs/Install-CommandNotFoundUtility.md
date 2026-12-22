@@ -35,7 +35,9 @@ This script installs the Microsoft.WinGet.CommandNotFound module and enables the
 
 ### EXAMPLE 1
 
+```powershell
 Install-CommandNotFoundUtility
+```
 
 ## PARAMETERS
 
@@ -53,6 +55,3 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

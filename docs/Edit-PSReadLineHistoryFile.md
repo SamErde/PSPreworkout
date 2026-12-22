@@ -39,7 +39,9 @@ autocomplete suggestions or remove commands that did not work.
 
 ### EXAMPLE 1
 
+```powershell
 Edit-PSReadLineHistoryFile
+```
 
 ## PARAMETERS
 
@@ -57,6 +59,3 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

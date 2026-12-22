@@ -37,7 +37,9 @@ Get all assemblies loaded in PowerShell.
 
 ### EXAMPLE 1
 
+```powershell
 Get-LoadedAssembly
+```
 
 Returns a list of all loaded assemblies.
 
@@ -56,14 +58,10 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### Object
 
-{{ Fill in the Description }}
+Each result is a loaded assembly with a file location.
 
 ## NOTES
 
 To Do: Add -Name parameter to get a specific one.
 
-
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

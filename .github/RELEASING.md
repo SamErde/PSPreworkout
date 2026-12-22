@@ -84,9 +84,10 @@ metadata and generated script. Fork authors can run
 ## Local checks
 
 Run from a clean, disposable checkout with Python 3.11+, PowerShell 7 and the build
-dependencies installed. The default build regenerates Markdown help in
-`docs/`. Check synchronized files before that step and keep generated
-build output out of the PR.
+dependencies installed. Check synchronized files first. The build uses legacy
+platyPS 0.12.0 to stage Markdown for external XML help and removes that staging
+directory before packaging. It leaves the site pages in `docs/` intact.
+Keep generated build output out of the PR.
 
 ```powershell
 $env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'

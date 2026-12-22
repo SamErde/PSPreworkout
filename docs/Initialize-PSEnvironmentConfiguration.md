@@ -39,9 +39,11 @@ Install supporting packages, configure git, and set your console font with this 
 
 ### EXAMPLE 1
 
-Initialize the PowerShell working environment with a custom font, and set my name and email address for Git commits.
-
+```powershell
 Initialize-PSEnvironmentConfiguration -Name 'Sam Erde' -Email 'sam@example.local' -Font 'FiraCode Nerd Font'
+```
+
+Initialize the PowerShell working environment with a custom font, and set my name and email address for Git commits.
 
 ## PARAMETERS
 
@@ -218,8 +220,4 @@ To Do
     Do not install already installed packages
     Do not install ConsoleGuiTools in Windows PowerShell
 
-
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

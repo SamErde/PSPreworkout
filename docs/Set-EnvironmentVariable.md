@@ -38,7 +38,9 @@ Set environment variables in any OS using .NET types.
 
 ### EXAMPLE 1
 
+```powershell
 Set-EnvironmentVariable -Name 'FavoriteDrink' -Value 'Coffee' -Target 'User'
+```
 
 ## PARAMETERS
 
@@ -119,6 +121,3 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

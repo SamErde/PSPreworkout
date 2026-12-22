@@ -49,11 +49,15 @@ based help for the new function automatically.
 
 ### EXAMPLE 1
 
+```powershell
 New-ScriptFromTemplate -Name 'Get-Demo' -Synopsis 'Get a demo.' -Description 'This function gets a demo.' -Alias 'Get-Sample'
+```
 
 ### EXAMPLE 2
 
+```powershell
 New-ScriptFromTemplate -Verb Get -Noun Something -Author 'Sam Erde'
+```
 
 ## PARAMETERS
 
@@ -262,6 +266,3 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

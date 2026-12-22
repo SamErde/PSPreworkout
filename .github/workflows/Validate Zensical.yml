@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - "docs/**"
+      - "src/PSPreworkout/Public/**"
+      - "src/PSPreworkout/PSPreworkout.psd1"
+      - "src/Sync-CommandExamples.ps1"
       - ".github/workflows/Deploy Zensical.yml"
       - ".github/workflows/Validate Zensical.yml"
       - "mkdocs.yml"
@@ -46,3 +49,6 @@ jobs:
 
       - name: 🏗️ Build Zensical Docs
         run: zensical build
+
+      - name: Verify rendered command help
+        run: pwsh -NoProfile -File ./src/Sync-CommandExamples.ps1 -SitePath site

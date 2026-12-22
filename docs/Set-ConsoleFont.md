@@ -38,7 +38,9 @@ all of the Nerd Fonts and monospace fonts installed in Windows.
 
 ### EXAMPLE 1
 
+```powershell
 Set-ConsoleFont -Font 'FiraCode Nerd Font'
+```
 
 ## PARAMETERS
 
@@ -77,6 +79,3 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

@@ -35,10 +35,14 @@ This function shows the properties of an object with all of its empty properties
 
 ### EXAMPLE 1
 
+```powershell
+$Object = [PSCustomObject]@{ Name = 'Desk'; Width = $null }
 Show-WithoutEmptyProperty -Object $Object
+```
 
 ### EXAMPLE 2
 
+```powershell
 $Desk = [PSCustomObject]@{
     Model = 'PSDesk'
     Height = $null
@@ -46,28 +50,34 @@ $Desk = [PSCustomObject]@{
     Colors = @('Black', 'Gray')
     Adjustable = $true
 }
-$Object = New-Object -TypeName PSObject -Property $Desk
-Show-WithoutEmptyProperty -Object $Object
+Show-WithoutEmptyProperty -Object $Desk
+```
 
-This example creates an object from a hash table and then shows that object's properties that have values.
+This example shows the Model, Colors and Adjustable properties and omits the two null dimensions.
 
 ### EXAMPLE 3
 
+```powershell
 Show-WithoutEmptyProperty -Object (Get-Item $HOME)
+```
 
 This example gets the home folder object while invoking the function.
 
 ### EXAMPLE 4
 
-$Object | Show-WithoutEmptyProperty
+```powershell
+Get-Item $HOME | Show-WithoutEmptyProperty
+```
 
 This example shows how an object can be piped to the function.
 
 ### EXAMPLE 5
 
+```powershell
 Get-ChildItem $HOME | Select-Object -First 1 | Show-WithoutEmptyProperty
+```
 
-This example gets the home folder object and pipes it to the Show-WithoutEmptyProperty function.
+This example pipes the first item in the home folder to Show-WithoutEmptyProperty.
 
 ## PARAMETERS
 
@@ -103,13 +113,13 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### System.Object
 
-{{ Fill in the Description }}
+Pipe the object whose properties you want to filter.
 
 ## OUTPUTS
 
 ### PSCustomObject
 
-{{ Fill in the Description }}
+The returned object contains the properties whose values evaluate to true in PowerShell.
 
 ## NOTES
 
@@ -122,8 +132,4 @@ subscribe to his newsletter! 🙏
     https://www.linkedin.com/in/jefferyhicks/
     https://twitter.com/JeffHicks
 
-
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-
