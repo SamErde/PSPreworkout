@@ -40,7 +40,8 @@ PSPreworkout commands.
 From the repository root, run the same analysis as the default build with
 `Invoke-Build -Task Analyze -File ./src/PSPreworkout.build.ps1`. In addition to
 the module and tests, this checks top-level `.ps1` files in `src` and scripts
-under `Scripts`, `.github/release` and `.github/cicd-scripts`. Keep experimental
+under `Scripts`, `.github/release` and `.github/cicd-scripts`. The check skips
+generated files in `Archive` and `Artifacts` directories. Keep experimental
 scripts in `src/Draft` separate from maintained automation.
 
 ## Updating command help

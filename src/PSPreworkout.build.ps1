@@ -268,7 +268,12 @@ Add-BuildTask AnalyzeAutomation -After Analyze {
             if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
                 throw "Missing automation directory: $Path"
             }
-            Get-ChildItem -LiteralPath $Path -File -Filter '*.ps1' -Recurse -Force -ErrorAction Stop
+            Get-ChildItem -LiteralPath $Path -File -Filter '*.ps1' -Recurse -Force -ErrorAction Stop |
+                Where-Object {
+                    # Match ignored output directories only below this automation root.
+                    $Folders = $_.DirectoryName.Substring($Path.Length).Split([IO.Path]::DirectorySeparatorChar)
+                    $Folders -cnotcontains 'Archive' -and $Folders -cnotcontains 'Artifacts'
+                }
         }
     )
 

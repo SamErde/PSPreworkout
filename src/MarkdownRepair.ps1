@@ -79,8 +79,10 @@ function Add-MissingCommonParameterToMarkdown {
                 $NewParameter = "-$($NewParameter)"
             }
             $pattern = '(?m)^This cmdlet supports the common parameters:(.+?)\.'
-            $replacement = {
-                $Params = $_.Groups[1].Captures[0].ToString() -split ' '
+            # Windows PowerShell 5.1 treats a script block passed to -replace as literal text.
+            [System.Text.RegularExpressions.MatchEvaluator]$replacement = {
+                param($ParameterMatch)
+                $Params = $ParameterMatch.Groups[1].Value -split ' '
                 $CommonParameters = @()
                 foreach ($CommonParameter in $Params) {
                     if ($CommonParameter.StartsWith('-')) {
@@ -100,7 +102,7 @@ function Add-MissingCommonParameterToMarkdown {
                 $CommonParameters[-1] = "and $($CommonParameters[-1]). "
                 return 'This cmdlet supports the common parameters: ' + (($CommonParameters | Sort-Object) -join ', ')
             }
-            $newContent = $content -replace $pattern, $replacement
+            $newContent = [regex]::Replace($content, $pattern, $replacement, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
             if ($null -ne (Compare-Object -ReferenceObject $content -DifferenceObject $newContent)) {
                 Write-Verbose "Adding $NewParameter to $p"
                 $updateFile = $true
