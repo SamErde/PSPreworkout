@@ -19,10 +19,6 @@ jobs:
     outputs:
       stale: ${{ steps.generate.outputs.stale }}
     steps:
-      - name: Audit runner network activity
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
       - name: Check squash title
         env:
           TITLE: ${{ github.event.pull_request.title }}
