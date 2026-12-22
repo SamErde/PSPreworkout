@@ -35,6 +35,14 @@ set `$env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'` in `BeforeAll` before importing 
 module. For other manual development sessions, set this variable before invoking
 PSPreworkout commands.
 
+## Checking PowerShell automation
+
+From the repository root, run the same analysis as the default build with
+`Invoke-Build -Task Analyze -File ./src/PSPreworkout.build.ps1`. In addition to
+the module and tests, this checks top-level `.ps1` files in `src` and scripts
+under `Scripts`, `.github/release` and `.github/cicd-scripts`. Keep experimental
+scripts in `src/Draft` separate from maintained automation.
+
 ## Updating command help
 
 Keep the PlatyPS 2024-05-01 command pages in `docs/` under review alongside the

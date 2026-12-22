@@ -17,6 +17,7 @@ function Remove-CommonParameterFromMarkdown {
     .DESCRIPTION
         Removes parameter block for the provided parameter name from the markdown file provided.
     #>
+    [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory)]
         [string[]]
@@ -28,7 +29,7 @@ function Remove-CommonParameterFromMarkdown {
     )
     $ErrorActionPreference = 'Stop'
     foreach ($p in $Path) {
-        $content = (Get-Content -Path $p -Raw).TrimEnd()
+        $content = (Get-Content -LiteralPath $p -Raw).TrimEnd()
         $updateFile = $false
         foreach ($param in $ParameterName) {
             if (-not ($Param.StartsWith('-'))) {
@@ -41,15 +42,15 @@ function Remove-CommonParameterFromMarkdown {
             $pattern = " \[$param\s?.*?]"
             $newContent = $newContent -replace $pattern, ''
             if ($null -ne (Compare-Object -ReferenceObject $content -DifferenceObject $newContent)) {
-                Write-Verbose "Added $param to $p"
+                Write-Verbose "Removing $param from $p"
                 # Update file content
                 $content = $newContent
                 $updateFile = $true
             }
         }
         # Save file if content has changed
-        if ($updateFile) {
-            $newContent | Out-File -Encoding utf8 -FilePath $p
+        if ($updateFile -and $PSCmdlet.ShouldProcess($p, 'Remove common parameter sections from Markdown')) {
+            $newContent | Out-File -Encoding utf8 -LiteralPath $p -Confirm:$false
             Write-Verbose "Updated file: $p"
         }
     }
@@ -57,6 +58,9 @@ function Remove-CommonParameterFromMarkdown {
 }
 
 function Add-MissingCommonParameterToMarkdown {
+    # .SYNOPSIS
+    # Include missing parameters in the common parameter list.
+    [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory)]
         [string[]]
@@ -68,7 +72,7 @@ function Add-MissingCommonParameterToMarkdown {
     )
     $ErrorActionPreference = 'Stop'
     foreach ($p in $Path) {
-        $content = (Get-Content -Path $p -Raw).TrimEnd()
+        $content = (Get-Content -LiteralPath $p -Raw).TrimEnd()
         $updateFile = $false
         foreach ($NewParameter in $ParameterName) {
             if (-not ($NewParameter.StartsWith('-'))) {
@@ -98,14 +102,14 @@ function Add-MissingCommonParameterToMarkdown {
             }
             $newContent = $content -replace $pattern, $replacement
             if ($null -ne (Compare-Object -ReferenceObject $content -DifferenceObject $newContent)) {
-                Write-Verbose "Added $NewParameter to $p"
+                Write-Verbose "Adding $NewParameter to $p"
                 $updateFile = $true
                 $content = $newContent
             }
         }
         # Save file if content has changed
-        if ($updateFile) {
-            $newContent | Out-File -Encoding utf8 -FilePath $p
+        if ($updateFile -and $PSCmdlet.ShouldProcess($p, 'Update the common parameter list in Markdown')) {
+            $newContent | Out-File -Encoding utf8 -LiteralPath $p -Confirm:$false
             Write-Verbose "Updated file: $p"
         }
     }
@@ -113,6 +117,9 @@ function Add-MissingCommonParameterToMarkdown {
 }
 
 function Repair-PlatyPSMarkdown {
+    # .SYNOPSIS
+    # Move common parameters out of the generated command syntax and parameter sections.
+    [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory)]
         [string[]]
@@ -123,11 +130,10 @@ function Repair-PlatyPSMarkdown {
         $ParameterName = @('ProgressAction')
     )
     $ErrorActionPreference = 'Stop'
-    $Parameters = @{
-        Path          = $Path
-        ParameterName = $ParameterName
+    foreach ($File in $Path) {
+        if ($PSCmdlet.ShouldProcess($File, 'Repair PlatyPS common parameters')) {
+            Remove-CommonParameterFromMarkdown -Path $File -ParameterName $ParameterName -Confirm:$false
+            Add-MissingCommonParameterToMarkdown -Path $File -ParameterName $ParameterName -Confirm:$false
+        }
     }
-    $null = Remove-CommonParameterFromMarkdown @Parameters
-    $null = Add-MissingCommonParameterToMarkdown @Parameters
-    return
 }

@@ -258,6 +258,38 @@ Add-BuildTask AnalyzeTests -After Analyze {
     }
 } #AnalyzeTests
 
+#Synopsis: Check maintained PowerShell automation without scanning drafts or generated build output
+Add-BuildTask AnalyzeAutomation -After Analyze {
+    $RepositoryRoot = Split-Path -Parent $BuildRoot
+    $Scripts = @(
+        Get-ChildItem -LiteralPath $BuildRoot -File -Filter '*.ps1' -Force -ErrorAction Stop
+        foreach ($Directory in 'Scripts', '.github/release', '.github/cicd-scripts') {
+            $Path = Join-Path $RepositoryRoot $Directory
+            if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+                throw "Missing automation directory: $Path"
+            }
+            Get-ChildItem -LiteralPath $Path -File -Filter '*.ps1' -Recurse -Force -ErrorAction Stop
+        }
+    )
+
+    $Analyzer = @{
+        Settings    = Join-Path $BuildRoot 'PSScriptAnalyzerSettings.psd1'
+        ExcludeRule = @('PSUseDeclaredVarsMoreThanAssignments', 'PSAvoidUsingWriteHost')
+        # The shared settings limit results to warnings and errors, omitting syntax errors.
+        Severity    = @('Warning', 'Error', 'ParseError')
+        ErrorAction = 'Stop'
+    }
+    Write-Build White "      Checking $($Scripts.Count) PowerShell automation scripts..."
+    $Findings = foreach ($Script in $Scripts) {
+        # Invoke-ScriptAnalyzer expands wildcard characters even for discovered file names.
+        Invoke-ScriptAnalyzer -Path ([System.Management.Automation.WildcardPattern]::Escape($Script.FullName)) @Analyzer
+    }
+    if ($Findings) {
+        $Findings | Format-Table
+        throw 'PSScriptAnalyzer found issues in PowerShell automation.'
+    }
+} #AnalyzeAutomation
+
 #Synopsis: Analyze scripts to verify if they adhere to desired coding format (Stroustrup / OTBS / Allman)
 Add-BuildTask FormattingCheck {
 
