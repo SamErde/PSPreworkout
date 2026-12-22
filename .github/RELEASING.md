@@ -1,16 +1,16 @@
 # Release PSPreworkout and Update-AllTheThings
 
-**Merging the migration only enables proposals.** For a separately approved
-release, verify the rollout checks below and squash-merge the green
-`chore: release main` PR. Leave the
-title, structured PR body, automation branch and `autorelease: pending` label intact.
+**To publish, review the `chore: release main` PR and squash-merge it once all checks pass.**
+Leave the title, structured PR body, automation branch and `autorelease: pending` label intact.
 Edit the versioned changelog sections for any final wording changes. Review them
 again after new changes land on main, since Release Please may regenerate the PR.
 
 ## What gets proposed
 
 The two versions in [the manifest](../.release-please-manifest.json) are independent.
-Release Please reads squash commits under `src/PSPreworkout/` and `Scripts/`.
+For each package, Release Please reads squash commits since the release matching
+its manifest version. It checks `src/PSPreworkout/` for the module and `Scripts/`
+for the standalone script.
 A shared change must include the regenerated script in that same squash.
 Keep unrelated version bumps in separate development PRs.
 
@@ -63,11 +63,8 @@ metadata and generated script. Fork authors can run
   for metadata and downloads, with automatic redirects disabled.
 - If tag or draft creation failed, retry the original release run first.
   Manual recovery expects both the tag and the GitHub Release to exist.
-- To roll back the migration, leave the proposal unmerged and review a
-  corrective PR. Check the old tag and release triggers before restoring
-  any previous workflow. Preserve existing releases, tags and packages.
 
-## Repository settings and first rollout
+## Repository settings
 
 - The private App needs contents and pull requests write access for this
   repository, plus issues read access for preflight. Proposal and draft
@@ -81,24 +78,15 @@ metadata and generated script. Fork authors can run
   the title and generated files check, the build and the compatibility checks
   on the latest revision, including App-authored PRs. Confirm the App can
   create both tag families while tag updates and deletions remain restricted.
-  Preflight checks reads only. Separately verify environment approvals and
-  the presence of the Gallery key before the first release.
-- On the migration PR, check the preflight summary against the starting
-  versions 2.2.0 and 0.6.0. The first merge adds the baseline and can only
-  propose releases. Inspect the actual bot PR before merging it.
-- The historical module tag is outside main's ancestry. The temporary
-  `last-release-sha` in [the config](../release-please-config.json) limits the
-  initial scan to changes after the script release. Preserve historical tags.
-  Review older emoji-first fixes in #306, #308, #310, #312 and #314 and the
-  changes in #317 and #319 when editing the first notes. Remove the temporary
-  cutoff once both products have releases on main.
+  Preflight checks read access only. Verify environment approvals and the
+  presence of the Gallery key separately.
 
 ## Local checks
 
 Run from a clean, disposable checkout with Python 3.11+, PowerShell 7 and the build
 dependencies installed. The default build regenerates Markdown help in
 `docs/`. Check synchronized files before that step and keep generated
-build output out of the migration PR.
+build output out of the PR.
 
 ```powershell
 $env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'
