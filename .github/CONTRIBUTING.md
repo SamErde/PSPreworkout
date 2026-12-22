@@ -107,7 +107,18 @@ and `Get-MyFunc` belong in `AliasesToExport`.
 The default build and standalone `Build` task also update the local manifest.
 Pull request builds fail if exports need repair. Maintainers can manually run
 **Validate Module Manifest** in GitHub Actions to check the selected branch
-and commit just the manifest if needed.
+and commit just the manifest on a writable topic branch.
+
+After changing exported functions, run the [navigation generator](../docs/MKDOCS-NAVIGATION-AUTOMATION.md)
+from the repository root after updating the manifest.
+
+```powershell
+pwsh -NoProfile -File .github/cicd-scripts/Update-MkDocsNavigation.ps1
+git diff -- mkdocs.yml
+```
+
+Include the updated command pages and any navigation changes in the same PR.
+The required build checks the menu on the PR merge candidate.
 
 ## Contributing via pull requests
 

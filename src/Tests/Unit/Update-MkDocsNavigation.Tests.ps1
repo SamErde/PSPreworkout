@@ -143,14 +143,11 @@ Describe 'Update-MkDocsNavigation Script Tests' -Tag Unit {
                 Set-ItResult -Skipped -Because "Manifest file not accessible in test environment"
                 return
             }
-            $customizeSorted = $script:CategorizedFunctions['Customize'] | Sort-Object
-            $script:CategorizedFunctions['Customize'] | Should -Be $customizeSorted
-
-            $developSorted = $script:CategorizedFunctions['Develop'] | Sort-Object
-            $script:CategorizedFunctions['Develop'] | Should -Be $developSorted
-
-            $dailySorted = $script:CategorizedFunctions['Daily Functions'] | Sort-Object
-            $script:CategorizedFunctions['Daily Functions'] | Should -Be $dailySorted
+            foreach ($Group in $script:CategorizedFunctions.Values) {
+                $Sorted = [string[]]$Group.Clone()
+                [array]::Sort($Sorted, [StringComparer]::OrdinalIgnoreCase)
+                $Group | Should -BeExactly $Sorted
+            }
         }
     }
 
@@ -193,6 +190,139 @@ Describe 'Update-MkDocsNavigation Script Tests' -Tag Unit {
             $script:NavigationLines | Should -Contain '      - Function1: "Function1.md"'
             $script:NavigationLines | Should -Contain '      - DevFunction1: "DevFunction1.md"'
             $script:NavigationLines | Should -Contain '      - DailyFunction1: "DailyFunction1.md"'
+        }
+    }
+
+    Context 'Navigation validation' {
+        BeforeEach {
+            $Manifest = Join-Path $TestDrive 'commands.psd1'
+            $Config = Join-Path $TestDrive 'navigation.yml'
+            "@{ FunctionsToExport = @('Set-EnvironmentVariable', 'Set-ConsoleFont') }" | Set-Content $Manifest
+            $Start = @(
+                'site_name: Example'
+                'nav:'
+                '  - Home: "index.md"'
+                '  - Customize:'
+                '      - Set-ConsoleFont: "Set-ConsoleFont.md"'
+            )
+            $Group = '  - Daily Functions:'
+            $Entry = '      - Set-EnvironmentVariable: "Set-EnvironmentVariable.md"'
+            $End = @(
+                ''
+                '# Keep this comment and the settings below it.'
+                '"theme":'
+                '  name: material'
+                'extra :'
+                '  version: 1'
+            )
+            $Expected = $Start + $Group + $Entry + $End
+            $Expected | Set-Content $Config
+        }
+
+        It 'repairs a <Fault> entry and remains stable on a second run' -ForEach @(
+            @{ Fault = 'missing' }
+            @{ Fault = 'duplicate' }
+            @{ Fault = 'miscategorized' }
+        ) {
+            $Stale = switch ($Fault) {
+                'missing' { $Start + $Group + $End }
+                'duplicate' { $Start + $Group + $Entry + $Entry + $End }
+                'miscategorized' { $Start + $Entry + $Group + $End }
+            }
+            $Stale | Set-Content $Config
+            $Before = Get-FileHash $Config
+            $Menu = ConvertTo-NavigationYaml -CategorizedFunctions (Get-CategorizedFunction -ManifestPath $Manifest)
+
+            Update-MkDocsYaml -MkDocsPath $Config -NewNavLines $Menu | Should -BeTrue
+            (Get-FileHash $Config).Hash | Should -Not -Be $Before.Hash
+            Get-Content $Config | Should -BeExactly $Expected
+
+            $First = Get-FileHash $Config
+            Update-MkDocsYaml -MkDocsPath $Config -NewNavLines $Menu | Should -BeTrue
+            (Get-FileHash $Config).Hash | Should -Be $First.Hash
+        }
+
+        It 'uses the same command order across locales' {
+            "@{ FunctionsToExport = 'Test-IsElevated', 'Show-WithoutEmptyProperty', 'Update-AllTheThings' }" |
+                Set-Content $Manifest
+            $OriginalCulture = [cultureinfo]::CurrentCulture
+            try {
+                foreach ($Culture in 'en-US', 'uz-Latn-UZ') {
+                    [cultureinfo]::CurrentCulture = $Culture
+                    $Menu = Get-CategorizedFunction -ManifestPath $Manifest
+                    $Menu['Daily Functions'] | Should -BeExactly @(
+                        'Show-WithoutEmptyProperty', 'Test-IsElevated', 'Update-AllTheThings'
+                    )
+                }
+            } finally {
+                [cultureinfo]::CurrentCulture = $OriginalCulture
+            }
+        }
+
+        It 'stops on unsupported top-level keys before writing' {
+            @('? nav', ':', '  - Home: "index.md"') | Add-Content $Config
+            $Before = Get-FileHash $Config
+            { Update-MkDocsYaml -MkDocsPath $Config -NewNavLines 'nav:' } | Should -Throw '*simple top-level keys*'
+            (Get-FileHash $Config).Hash | Should -Be $Before.Hash
+        }
+
+        It 'updates a regular dotfile but rejects a linked one' {
+            $Link = Join-Path $TestDrive '.linked.yml'
+            $Target = Join-Path $TestDrive '.mkdocs.yml'
+            'nav:' | Set-Content -LiteralPath $Target
+            $Menu = ConvertTo-NavigationYaml -CategorizedFunctions (Get-CategorizedFunction -ManifestPath $Manifest)
+            Update-MkDocsYaml -MkDocsPath $Target -NewNavLines $Menu | Should -BeTrue
+            Get-Content $Target | Should -BeExactly $Menu
+
+            $Before = Get-FileHash $Target
+            New-Item -ItemType HardLink -Path $Link -Target $Target | Out-Null
+            { Update-MkDocsYaml -MkDocsPath $Link -NewNavLines 'nav:' } | Should -Throw '*regular*'
+            (Get-FileHash $Target).Hash | Should -Be $Before.Hash
+        }
+
+        It 'emits identical UTF-8 bytes for LF and CRLF checkouts' {
+            $Menu = ConvertTo-NavigationYaml -CategorizedFunctions (Get-CategorizedFunction -ManifestPath $Manifest)
+            $Bytes = [System.Text.Encoding]::UTF8.GetBytes(($Expected -join "`n") + "`n")
+            foreach ($Separator in @("`n", "`r`n")) {
+                Set-Content -LiteralPath $Config -Value (($Expected -join $Separator) + $Separator) -NoNewline
+                Update-MkDocsYaml -MkDocsPath $Config -NewNavLines $Menu | Should -BeTrue
+                [System.IO.File]::ReadAllBytes($Config) | Should -Be $Bytes
+            }
+        }
+
+        It 'rejects a second <Header> block after other settings without rewriting the file' -ForEach @(
+            @{ Header = 'nav:' }
+            @{ Header = '"nav" :' }
+            @{ Header = "'nav':" }
+        ) {
+            @($Header, '  - Home: "index.md"') | Add-Content $Config
+            $Before = Get-FileHash $Config
+            { Update-MkDocsYaml -MkDocsPath $Config -NewNavLines 'nav:' } | Should -Throw '*single top-level*'
+            (Get-FileHash $Config).Hash | Should -Be $Before.Hash
+        }
+
+        It 'returns an error for a malformed manifest and leaves the menu intact' {
+            '@{ FunctionsToExport =' | Set-Content $Manifest
+            $Before = Get-FileHash $Config
+            & pwsh -NoProfile -File $NavigationScriptPath -ManifestPath $Manifest -MkDocsPath $Config 2>&1 | Out-Null
+            $LASTEXITCODE | Should -Not -Be 0
+            (Get-FileHash $Config).Hash | Should -Be $Before.Hash
+        }
+
+        It 'rejects <Fault> exports' -ForEach @(
+            @{ Fault = 'missing'; Data = '@{}' }
+            @{ Fault = 'empty'; Data = '@{ FunctionsToExport = @() }' }
+            @{ Fault = 'wildcard'; Data = '@{ FunctionsToExport = "*" }' }
+            @{ Fault = 'null'; Data = '@{ FunctionsToExport = @("Get-One", $null) }' }
+            @{ Fault = 'duplicate'; Data = "@{ FunctionsToExport = 'Get-One', 'get-one' }" }
+        ) {
+            $Data | Set-Content $Manifest
+            { Get-CategorizedFunction -ManifestPath $Manifest } | Should -Throw '*FunctionsToExport*'
+        }
+
+        It 'fails if the updated configuration cannot be written' {
+            Mock Set-Content { Write-Error 'Write failed' }
+            { Update-MkDocsYaml -MkDocsPath $Config -NewNavLines 'nav:' } | Should -Throw '*Write failed*'
         }
     }
 

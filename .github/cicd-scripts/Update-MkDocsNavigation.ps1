@@ -5,7 +5,7 @@
 .DESCRIPTION
     This script reads FunctionsToExport from the PowerShell module manifest, categorizes them
     into three groups (Customize, Develop, Daily Functions), and updates the nav section in mkdocs.yml.
-    It preserves all other content in mkdocs.yml while only updating the navigation structure.
+    It replaces a single top-level nav block and keeps surrounding settings.
 
 .PARAMETER ManifestPath
     Path to the PowerShell module manifest file (.psd1).
@@ -39,7 +39,7 @@ function Get-FunctionCategory {
         Determines the category for a given function name.
 
     .DESCRIPTION
-        Categorizes functions based on their naming patterns and purpose:
+        Uses explicit lists for Customize and Develop, with Daily Functions as the fallback:
 
         - Customize: Functions for customizing your PowerShell environment
         - Develop: Functions for PowerShell development tasks
@@ -99,14 +99,26 @@ function Get-CategorizedFunction {
         [string]$ManifestPath
     )
 
-    if (-not (Test-Path $ManifestPath)) {
+    if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
         throw "Manifest file not found at: $ManifestPath"
     }
 
     Write-Verbose "Reading manifest from: $ManifestPath"
-    $manifest = Import-PowerShellDataFile -Path $ManifestPath
+    $manifest = Import-PowerShellDataFile -LiteralPath $ManifestPath -ErrorAction Stop
 
-    $functions = $manifest.FunctionsToExport | Sort-Object
+    # Match the manifest's order regardless of the contributor's locale.
+    $SortedFunctions = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($Name in $manifest.FunctionsToExport) {
+        if ($Name -isnot [string] -or $Name -notmatch '^[\w][\w.-]*\z') {
+            throw 'Expected named commands suitable for menu keys and page names in FunctionsToExport.'
+        }
+        if (!$SortedFunctions.Add($Name)) {
+            throw 'Duplicate function in FunctionsToExport.'
+        }
+    }
+    if ($SortedFunctions.Count -eq 0) {
+        throw 'Expected at least one function in FunctionsToExport.'
+    }
 
     $categorized = @{
         Customize       = @()
@@ -114,7 +126,7 @@ function Get-CategorizedFunction {
         'Daily Functions' = @()
     }
 
-    foreach ($function in $functions) {
+    foreach ($function in $SortedFunctions) {
         $category = Get-FunctionCategory -FunctionName $function
         $categorized[$category] += $function
         Write-Verbose "Categorized '$function' as '$category'"
@@ -186,38 +198,37 @@ function Update-MkDocsYaml {
         [string[]]$NewNavLines
     )
 
-    if (-not (Test-Path $MkDocsPath)) {
-        throw "MkDocs configuration file not found at: $MkDocsPath"
+    $File = Get-Item -LiteralPath $MkDocsPath -Force -ErrorAction SilentlyContinue
+    if ($File -isnot [System.IO.FileInfo] -or $File.LinkType) {
+        throw "Expected a regular MkDocs configuration file at $MkDocsPath."
     }
 
     Write-Verbose "Reading mkdocs.yml from: $MkDocsPath"
-    $lines = Get-Content -Path $MkDocsPath
+    $lines = @(Get-Content -LiteralPath $MkDocsPath -ErrorAction Stop)
 
-    # Find the start of the nav section
-    $navStartIndex = -1
-    $navEndIndex = -1
-
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i] -match '^nav:') {
-            $navStartIndex = $i
-            Write-Verbose "Found nav section at line $($i + 1)"
-        } elseif ($navStartIndex -ge 0 -and $lines[$i] -match '^[a-z_]+:') {
-            # Found the start of the next top-level section
-            $navEndIndex = $i - 1
-            Write-Verbose "Found end of nav section at line $($i)"
-            break
+    # Only accept simple top-level keys. Explicit or escaped YAML keys
+    # can introduce a second menu that a line-based replacement cannot see.
+    foreach ($Line in $lines -match '^[^\s#]') {
+        if ($Line -notmatch '^(?:[\w.-]+|"[\w.-]+"|''[\w.-]+'')\s*:') {
+            throw 'Expected simple top-level keys and indented values in mkdocs.yml.'
         }
     }
-
-    # If we found nav section but no end marker, nav goes to end of file
-    if ($navStartIndex -ge 0 -and $navEndIndex -eq -1) {
-        $navEndIndex = $lines.Count - 1
-        Write-Verbose "Nav section extends to end of file"
+    $headers = @($lines -cmatch '^(?:nav|"nav"|''nav'')\s*:')
+    if ($headers.Count -ne 1 -or $headers[0] -cnotmatch '^nav:\s*$') {
+        throw 'Expected a single top-level nav: line with the menu below it.'
     }
 
-    if ($navStartIndex -eq -1) {
-        Write-Warning "Could not find nav section in mkdocs.yml"
-        return $false
+    $navStartIndex = $lines.IndexOf($headers[0])
+    $navEndIndex = $navStartIndex
+    for ($i = $navStartIndex + 1; $i -lt $lines.Count; $i++) {
+        # Leave trailing comments and blank lines with the following setting.
+        if ($lines[$i] -match '^\s*(#|$)') {
+            continue
+        }
+        if ($lines[$i] -match '^\S') {
+            break
+        }
+        $navEndIndex = $i
     }
 
     # Build the new content
@@ -233,13 +244,14 @@ function Update-MkDocsYaml {
 
     # Add everything after nav (if there is anything)
     if ($navEndIndex -lt ($lines.Count - 1)) {
-        $newContent += ""  # Add blank line before next section
         $newContent += $lines[($navEndIndex + 1)..($lines.Count - 1)]
     }
 
     if ($PSCmdlet.ShouldProcess($MkDocsPath, 'Update MkDocs navigation')) {
         Write-Verbose "Writing updated mkdocs.yml with $($newContent.Count) lines"
-        $newContent | Set-Content -Path $MkDocsPath
+        # Emit the same UTF-8 and LF bytes on contributor machines and the Linux runner.
+        $Yaml = ($newContent -join "`n") + "`n"
+        Set-Content -LiteralPath $MkDocsPath -Value $Yaml -NoNewline -Encoding utf8NoBOM -ErrorAction Stop
         return $true
     }
 
@@ -251,6 +263,7 @@ function Update-MkDocsYaml {
 if ($MyInvocation.InvocationName -ne '.') {
     #region Main Script
 
+    $ErrorActionPreference = 'Stop'
     try {
         Write-Information "Analyzing PowerShell module manifest..." -InformationAction Continue
 
@@ -278,8 +291,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             exit 1
         }
     } catch {
-        Write-Error "Error: $_"
-        Write-Error $_.ScriptStackTrace
+        Write-Error -ErrorRecord $_ -ErrorAction Continue
         exit 1
     }
 

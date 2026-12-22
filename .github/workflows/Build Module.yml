@@ -43,6 +43,15 @@ jobs:
           ref: ${{ inputs.release_sha || github.sha }}
           persist-credentials: false
 
+      - name: Check command navigation
+        if: github.event_name == 'pull_request'
+        run: |
+          pwsh -NoProfile -File .github/cicd-scripts/Update-MkDocsNavigation.ps1
+          if ! git diff --exit-code HEAD -- mkdocs.yml; then
+            echo "::error file=mkdocs.yml::Run pwsh -NoProfile -File .github/cicd-scripts/Update-MkDocsNavigation.ps1 and commit mkdocs.yml in this PR."
+            exit 1
+          fi
+
       - name: Validate the merged release inputs
         run: |
           pwsh -NoProfile -File .github/release/Sync-Versions.ps1
