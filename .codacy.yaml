@@ -4,6 +4,13 @@ exclude_paths:
   - "src/Draft/Remove-OldModule.ps1"
   - "src/MarkdownRepair.ps1"
 engines:
+  # The hashed pip manifest is dependency input. Only skip Python syntax analysis here.
+  ruff:
+    exclude_paths:
+      - "docs/requirements.txt"
+  pylint: # Legacy Pylint 1.9
+    exclude_paths:
+      - "docs/requirements.txt"
   markdownlint:
     exclude_paths:
       - ".github/instructions/**"
