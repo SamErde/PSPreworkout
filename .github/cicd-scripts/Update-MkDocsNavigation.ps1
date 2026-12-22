@@ -198,7 +198,7 @@ function Update-MkDocsYaml {
         [string[]]$NewNavLines
     )
 
-    $File = Get-Item -LiteralPath $MkDocsPath -ErrorAction SilentlyContinue
+    $File = Get-Item -LiteralPath $MkDocsPath -Force -ErrorAction SilentlyContinue
     if ($File -isnot [System.IO.FileInfo] -or $File.LinkType) {
         throw "Expected a regular MkDocs configuration file at $MkDocsPath."
     }

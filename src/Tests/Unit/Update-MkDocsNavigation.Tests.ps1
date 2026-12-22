@@ -266,13 +266,18 @@ Describe 'Update-MkDocsNavigation Script Tests' -Tag Unit {
             (Get-FileHash $Config).Hash | Should -Be $Before.Hash
         }
 
-        It 'requires a regular configuration file' {
-            $Link = Join-Path $TestDrive 'linked.yml'
-            $Target = Join-Path $TestDrive 'target.yml'
-            Copy-Item -LiteralPath $Config -Destination $Target
+        It 'updates a regular dotfile but rejects a linked one' {
+            $Link = Join-Path $TestDrive '.linked.yml'
+            $Target = Join-Path $TestDrive '.mkdocs.yml'
+            'nav:' | Set-Content -LiteralPath $Target
+            $Menu = ConvertTo-NavigationYaml -CategorizedFunctions (Get-CategorizedFunction -ManifestPath $Manifest)
+            Update-MkDocsYaml -MkDocsPath $Target -NewNavLines $Menu | Should -BeTrue
+            Get-Content $Target | Should -BeExactly $Menu
+
+            $Before = Get-FileHash $Target
             New-Item -ItemType HardLink -Path $Link -Target $Target | Out-Null
             { Update-MkDocsYaml -MkDocsPath $Link -NewNavLines 'nav:' } | Should -Throw '*regular*'
-            Get-Content $Target | Should -BeExactly $Expected
+            (Get-FileHash $Target).Hash | Should -Be $Before.Hash
         }
 
         It 'emits identical UTF-8 bytes for LF and CRLF checkouts' {
