@@ -68,8 +68,7 @@ jobs:
     permissions:
       # Needed to upload the results to code-scanning dashboard.
       security-events: write
-      # Needed to publish results and get a badge (see publish_results below).
-      id-token: write
+      id-token: write # OpenSSF verifies published Scorecard results with OIDC.
       contents: read
       actions: read
       # To allow GraphQL ListCommits to work.
