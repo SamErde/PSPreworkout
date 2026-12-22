@@ -24,24 +24,16 @@ concurrency:
   queue: max
 
 jobs:
-  analysis:
-    name: Scorecard analysis
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # `publish_results: true` only works when run from the default branch. conditional can be removed if disabled.
+  current-head:
+    name: Check default branch head
     if: github.event.repository.default_branch == github.ref_name
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      # Needed to upload the results to code-scanning dashboard.
-      security-events: write
-      # Needed to publish results and get a badge (see publish_results below).
-      id-token: write
       contents: read
-      actions: read
-      # To allow GraphQL ListCommits to work.
-      issues: read
-      pull-requests: read
-      # To detect SAST tools.
-      checks: read
+    outputs:
+      current: ${{ steps.current-head-check.outputs.is_current_head }}
+      attempt: ${{ github.run_attempt }}
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
@@ -64,14 +56,40 @@ jobs:
               core.notice(`Skipping stale scan. Run SHA ${context.sha} is behind branch head ${response.data.commit.sha}.`);
             }
 
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # OpenSSF only permits approved actions in this job. Re-run all jobs to refresh the head check.
+    needs: current-head
+    if: >-
+      needs.current-head.outputs.current == 'true' &&
+      needs.current-head.outputs.attempt == github.run_attempt
+    permissions:
+      # Needed to upload the results to code-scanning dashboard.
+      security-events: write
+      # Needed to publish results and get a badge (see publish_results below).
+      id-token: write
+      contents: read
+      actions: read
+      # To allow GraphQL ListCommits to work.
+      issues: read
+      pull-requests: read
+      # To detect SAST tools.
+      checks: read
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - name: "Checkout code"
-        if: steps.current-head-check.outputs.is_current_head == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: "Run analysis"
-        if: steps.current-head-check.outputs.is_current_head == 'true'
         uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
         with:
           results_file: results.sarif
@@ -97,7 +115,6 @@ jobs:
       # Upload the results as artifacts (optional). Commenting out will disable uploads of run results in SARIF
       # format to the repository Actions tab.
       - name: "Upload artifact"
-        if: steps.current-head-check.outputs.is_current_head == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: SARIF file
@@ -107,7 +124,6 @@ jobs:
       # Upload the results to GitHub's code scanning dashboard (optional).
       # Commenting out will disable upload of results to your repo's Code Scanning dashboard
       - name: "Upload to code-scanning"
-        if: steps.current-head-check.outputs.is_current_head == 'true'
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: results.sarif
