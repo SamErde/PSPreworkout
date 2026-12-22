@@ -2,15 +2,15 @@
 
 ## Reporting a Vulnerability
 
-If you discover a vulnerability in PSPreworkout, please follow the _following process_:
+Use GitHub to [report a vulnerability privately](https://github.com/SamErde/PSPreworkout/security/advisories/new).
+Include the affected version, impact and steps to reproduce in the private report.
 
-1. Open a generic bug issue advising you have discovered a vulnerability.
-   - Avoid sharing specifics or details of the vulnerability in an open GitHub issue.
-2. A repo owner will reach out to you to establish a private form of communication.
-3. We will evaluate the vulnerability and, if necessary, release a fix or mitigating steps to address it.
-   We will contact you to let you know the outcome, and will credit you in the report.
+If you cannot use the form, open a bug issue with only a request for private contact.
+Replace the entire template with that request. Keep all details, logs and attachments out of public issues.
+A repository owner will arrange a private channel.
 
-   Please **do not disclose the vulnerability publicly** until a fix is released!
+We will evaluate the report, contact you with the outcome and credit you in the report.
+If needed, we will release a fix or provide mitigation steps.
 
-4. Once we have either a) published a fix, or b) declined to address the vulnerability for
-whatever reason, you are free to publicly disclose it.
+Please keep the vulnerability private until we release a fix or let you know we have declined to address it.
+You may then disclose it publicly.
