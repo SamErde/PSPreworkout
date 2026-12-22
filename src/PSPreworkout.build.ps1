@@ -461,7 +461,7 @@ Add-BuildTask CreateMarkdownHelp -After CreateHelpStart {
         # dot source markdown repair
         . $BuildRoot\MarkdownRepair.ps1
         $OutputDir | Get-ChildItem -File | ForEach-Object {
-            Repair-PlatyPSMarkdown -Path $_.FullName
+            Repair-PlatyPSMarkdown -Path $_.FullName -Confirm:$false
         }
     }
 

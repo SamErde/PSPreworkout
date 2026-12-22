@@ -30,6 +30,7 @@ This cmdlet supports the common parameters: -Debug, -Verbose.
     It 'repairs each page without prompting and keeps the common parameter documented' {
         $Other = "$TestDrive/Get-Other.md"
         Copy-Item -LiteralPath $Page -Destination $Other
+        $ConfirmPreference = 'Low'
         Repair-PlatyPSMarkdown -Path $Page, $Other -Confirm:$false
         foreach ($File in $Page, $Other) {
             $Text = Get-Content -LiteralPath $File -Raw
