@@ -47,20 +47,26 @@ for quickly finding things from your history that you want to document or re-inv
 
 ### EXAMPLE 1
 
+```powershell
 Get-CommandHistory -Filter 'Disk'
+```
 
 This will return all commands from your history that contain the word 'Disk'.
 
 ### EXAMPLE 2
 
+```powershell
 Get-CommandHistory -Exclude 'Get-Service', 'Get-Process'
+```
 
 This will return all commands from your history that do not contain the words 'Get-Service' or 'Get-Process'
 (while also still filtering out the default ignore list).
 
 ### EXAMPLE 3
 
+```powershell
 Get-CommandHistory -All
+```
 
 This will return all commands from your history without any filtering.
 
@@ -148,7 +154,7 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### Microsoft.PowerShell.Commands.HistoryInfo
 
-{{ Fill in the Description }}
+Each result is a matching entry from the current PowerShell session history.
 
 ## NOTES
 
@@ -156,8 +162,4 @@ Author: Sam Erde
 Version: 2.0.0
 Modified: 2025-09-08
 
-
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

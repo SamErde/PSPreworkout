@@ -40,16 +40,20 @@ Chocolatey, WinGet).
 
 ### EXAMPLE 1
 
+```powershell
 Update-AllTheThings
+```
 
 Updates all of the things it can!
 
 ### EXAMPLE 2
 
+```powershell
 Update-AllTheThings -AcceptPrompts
+```
 
-Updates all of the things and automatically accepts Linux package upgrade
-prompts and the additional WinGet confirmation prompt on Windows Server.
+Updates all of the things and automatically accepts Linux package upgrade prompts and the additional WinGet confirmation
+prompt on Windows Server.
 
 ## PARAMETERS
 
@@ -241,7 +245,6 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 Author: Sam Erde
 Version: 0.6.1
-
 
 ## RELATED LINKS
 

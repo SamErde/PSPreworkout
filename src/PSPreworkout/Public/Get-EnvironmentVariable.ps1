@@ -25,7 +25,7 @@ function Get-EnvironmentVariable {
     .EXAMPLE
     Get-EnvironmentVariable -Name 'UserName' -Target 'User'
 
-    Retrieves the value of the "UserName" environment variable from the process target.
+    Retrieves the value of the "UserName" environment variable from the user target.
 
     .EXAMPLE
     Get-EnvironmentVariable -Name 'Path' -Target 'Machine'

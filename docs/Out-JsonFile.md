@@ -37,19 +37,25 @@ file with the name of the object that you provided to the function.
 
 ### EXAMPLE 1
 
-Out-JsonFile -Object $TestObject -FilePath $HOME
+```powershell
+Out-JsonFile -Object $TestObject -FilePath (Join-Path $HOME 'TestObject.json')
+```
 
 Writes $TestObject as JSON to "$HOME/TestObject.json".
 
 ### EXAMPLE 2
 
+```powershell
 Out-JsonFile -Object $TestObject -FilePath C:\Temp\report.json
+```
 
 Writes $TestObject as JSON to C:\Temp\report.json.
 
 ### EXAMPLE 3
 
+```powershell
 Out-JsonFile -Object $TestObject
+```
 
 Writes $TestObject as JSON to TestObject.json in the current working directory of the file system.
 
@@ -80,7 +86,6 @@ HelpMessage: ''
 ### -FilePath
 
 Full path and filename to save the JSON to.
-[ValidatePattern('\.json$')] # Do not require a JSON extension.
 
 ```yaml
 Type: System.String
@@ -102,7 +107,6 @@ HelpMessage: ''
 ### -Object
 
 The object to convert to JSON.
-[ValidateScript({ if (-not [string]::IsNullOrWhiteSpace($_) -and -not [string]::IsNullOrEmpty($_)) { $true } })]
 
 ```yaml
 Type: System.Object
@@ -132,13 +136,10 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### System.Object
 
-{{ Fill in the Description }}
+Pipe the object to serialize to JSON.
 
 ## OUTPUTS
 
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

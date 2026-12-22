@@ -50,19 +50,25 @@ all environment variables are returned from all targets.
 
 ### EXAMPLE 1
 
+```powershell
 Get-EnvironmentVariable -Name 'UserName' -Target 'User'
+```
 
-Retrieves the value of the "UserName" environment variable from the process target.
+Retrieves the value of the "UserName" environment variable from the user target.
 
 ### EXAMPLE 2
 
+```powershell
 Get-EnvironmentVariable -Name 'Path' -Target 'Machine'
+```
 
 Retrieves the value of the PATH environment variable from the machine target.
 
 ### EXAMPLE 3
 
+```powershell
 Get-EnvironmentVariable -Pattern '^u'
+```
 
 Get environment variables with names that begin with the letter "u" in any target.
 
@@ -179,7 +185,7 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### System.Object
 
-{{ Fill in the Description }}
+Each result contains the variable name, value and target scope.
 
 ## NOTES
 
@@ -208,8 +214,4 @@ The relevant sources for the User and Machine targets are in the registry at:
 
 See more at <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables>.
 
-
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

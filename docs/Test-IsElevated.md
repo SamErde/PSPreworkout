@@ -38,7 +38,9 @@ Check if you are running an elevated shell with administrator or root privileges
 
 ### EXAMPLE 1
 
+```powershell
 Test-IsElevated
+```
 
 ## PARAMETERS
 
@@ -53,17 +55,10 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## OUTPUTS
 
-### Boolean
-
-{{ Fill in the Description }}
-
 ### System.Boolean
 
-{{ Fill in the Description }}
+The command returns true for an elevated session and false otherwise.
 
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

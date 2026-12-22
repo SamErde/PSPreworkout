@@ -8,7 +8,7 @@ function Out-JsonFile {
     file with the name of the object that you provided to the function.
 
     .EXAMPLE
-    Out-JsonFile -Object $TestObject -FilePath $HOME
+    Out-JsonFile -Object $TestObject -FilePath (Join-Path $HOME 'TestObject.json')
 
     Writes $TestObject as JSON to "$HOME/TestObject.json".
 
@@ -26,7 +26,6 @@ function Out-JsonFile {
     param (
         # The object to convert to JSON.
         [Parameter(Mandatory, ValueFromPipeline, Position = 0)]
-        # [ValidateScript({ if (-not [string]::IsNullOrWhiteSpace($_) -and -not [string]::IsNullOrEmpty($_)) { $true } })]
         [Object]
         $Object,
 
@@ -38,7 +37,6 @@ function Out-JsonFile {
         # Full path and filename to save the JSON to.
         [Parameter(Position = 1)]
         [ValidateNotNullOrEmpty()]
-        # [ValidatePattern('\.json$')] # Do not require a JSON extension.
         [ValidateScript({
                 if ((Split-Path -Path $_).Length -gt 0) {
                     if (Test-Path -Path (Split-Path -Path $_) -PathType Container) {

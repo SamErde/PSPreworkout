@@ -37,28 +37,36 @@ Results can be filtered to a specific key using the Key parameter.
 
 ### EXAMPLE 1
 
+```powershell
 Get-HashtableValueType -Hashtable @{ Key1 = 123; Key2 = "Hello"; Key3 = @(1, 2, 3) }
+```
 
 Returns type information for all keys in the hashtable, sorted by key name.
 
 ### EXAMPLE 2
 
+```powershell
 Get-HashtableValueType -Hashtable @{ Key1 = 123; Key2 = "Hello"; Key3 = @(1, 2, 3) } -Key "Key2"
+```
 
 Returns type information only for the "Key2" entry (System.String).
 
 ### EXAMPLE 3
 
+```powershell
 @{ Name = "John"; Age = 30; Active = $true } | Get-HashtableValueType
+```
 
 Demonstrates pipeline input usage to analyze hashtable value types.
 
 ### EXAMPLE 4
 
+```powershell
 $config = @{ "Server Name" = "web01"; Port = 8080; SSL = $true }
-Get-HashtableValueType $config -Key <TAB>
+Get-HashtableValueType $config -Key 'Server Name'
+```
 
-Shows tab completion for keys, including proper quoting for keys with spaces.
+To try key completion, type a space after -Key and press Tab. Keys with spaces are quoted.
 
 ## PARAMETERS
 
@@ -119,21 +127,19 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### System.Collections.Hashtable
 
-{{ Fill in the Description }}
+Pipe a hashtable to inspect the types of its values.
 
 ## OUTPUTS
 
 ### System.Reflection.TypeInfo
-Type information objects for each hashtable entry
 
-{{ Fill in the Description }}
+Each non-null value produces type information with an ItemKey property identifying its key.
 
 ## NOTES
 
 This function is useful for debugging hashtables and understanding the data types of their values.
 The output includes custom formatting via PSPreworkout.Format.ps1xml for improved readability.
 
-
 ## RELATED LINKS
 
-- [about_Hashtables]()
+- [about_Hash_Tables](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_hash_tables)

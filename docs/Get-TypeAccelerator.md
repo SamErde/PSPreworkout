@@ -37,11 +37,15 @@ that are available to use in PowerShell.
 
 ### EXAMPLE 1
 
+```powershell
 Get-TypeAccelerator -Name ADSI
+```
 
 ### EXAMPLE 2
 
+```powershell
 Get-TypeAccelerator -Name ps*
+```
 
 Get all type accelerators that begin with the string "ps".
 
@@ -81,14 +85,10 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### Object
 
-{{ Fill in the Description }}
+Each result pairs a type accelerator name with its full type name.
 
 ## NOTES
 
 Thanks to Jeff Hicks (@JDHITSolutions) for helpful suggestions and improvements on this output!
 
-
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

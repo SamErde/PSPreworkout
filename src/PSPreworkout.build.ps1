@@ -532,14 +532,8 @@ Add-BuildTask Build {
     }
 
     if (Test-Path "$script:ArtifactsPath\docs") {
-        #here we update the parent level docs. If you would prefer not to update them, comment out this section.
-        Write-Build Gray '        Overwriting docs output...'
-        if (-not (Test-Path '..\docs\')) {
-            New-Item -Path '..\docs\' -ItemType Directory -Force | Out-Null
-        }
-        Move-Item "$script:ArtifactsPath\docs\*.md" -Destination '..\docs\' -Force
+        # Legacy platyPS Markdown is staging input for XML only. Keep the curated site pages intact.
         Remove-Item "$script:ArtifactsPath\docs" -Recurse -Force -ErrorAction Stop
-        Write-Build Gray '        ...Docs output completed.'
     }
 
     Write-Build Green '      ...Build Complete!'

@@ -38,11 +38,15 @@ This script exists mostly as an exercise, as there are already many ways to inst
 
 ### EXAMPLE 1
 
+```powershell
 Install-WinGet
+```
 
 ### EXAMPLE 2
 
+```powershell
 Install-WinGet -KeepDownload
+```
 
 Installs WinGet and keeps the downloaded AppX packages.
 
@@ -133,8 +137,4 @@ To Do:
 - Error handling
 - Create the target folder if it does not already exist
 
-
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

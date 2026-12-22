@@ -37,13 +37,17 @@ Show all assemblies loaded in PowerShell.
 
 ### EXAMPLE 1
 
+```powershell
 Show-LoadedAssembly
+```
 
 Shows a simple list of all loaded assemblies.
 
 ### EXAMPLE 2
 
+```powershell
 Show-LoadedAssembly -GridView
+```
 
 Shows a list of all loaded assemblies in a grid view.
 
@@ -83,11 +87,8 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### System.Object
 
-{{ Fill in the Description }}
+Each result includes the assembly name, version, location and trust information.
 
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-

@@ -37,10 +37,12 @@ This function helps you download a zipped copy of the latest version of PowerShe
 
 ### EXAMPLE 1
 
+```powershell
 Get-PowerShellPortable -Path $HOME -Extract
+```
 
-Download the latest ZIP/TAR of PowerShell to your $HOME folder.
-It will be extracted into a folder that matches the filename of the compressed archive.
+Download the latest ZIP/TAR of PowerShell to your $HOME folder. It will be extracted into a folder that matches the
+filename of the compressed archive.
 
 ## PARAMETERS
 
@@ -101,6 +103,3 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## NOTES
 
 ## RELATED LINKS
-
-{{ Fill in the related links here }}
-
