@@ -104,7 +104,7 @@ jobs:
     permissions:
       contents: read
       pages: write
-      id-token: write
+      id-token: write # GitHub Pages verifies the deployment source with OIDC.
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
