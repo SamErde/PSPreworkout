@@ -60,7 +60,9 @@ class AdapterTests(unittest.TestCase):
                                (["run", "other:1", IMAGE], False), (["run", IMAGE + "-extra/tool"], False),
                                (["run", "--net=none", "-v", "/tmp:/src", "-m", "1g", IMAGE], True)]:
             with self.subTest(args=args):
-                result = subprocess.run([adapter.__file__, *args], env=env, input=line(ENVELOPE),
-                                        capture_output=True, check=False)
+                result = subprocess.run(
+                    ["./codacy_docker.py", *args], cwd=Path(__file__).parent, env=env,
+                    input=line(ENVELOPE), capture_output=True, check=False,
+                )
                 self.assertEqual(result.returncode, 23)
                 self.assertEqual(json.loads(result.stdout), BOM if targeted else ENVELOPE)

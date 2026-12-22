@@ -64,10 +64,9 @@ def forward(source, output, state):
 
 def main(args):
     os.environ.pop("CODACY_PROJECT_TOKEN", None)
-    command = ["docker", *args]
     if not is_trivy_run(args):
-        os.execvp("docker", command)
-    with subprocess.Popen(command, stdout=subprocess.PIPE) as child:
+        os.execvp("docker", ["docker", *args])
+    with subprocess.Popen(["docker", *args], stdout=subprocess.PIPE) as child:
         forward(child.stdout, sys.stdout.buffer, Path(os.environ["CODACY_SCAN_STATE"]))
     return child.returncode
 
