@@ -16,6 +16,5 @@
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": false
     }
-  },
-  "last-release-sha": "cb4fd703e7ff521406cb79a2f5af4250a9e8cf88"
+  }
 }
