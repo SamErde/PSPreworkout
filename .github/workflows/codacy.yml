@@ -163,7 +163,31 @@ jobs:
         run: |
           import json
           import os
+          import re
+          from functools import cache
           from pathlib import Path
+          from urllib.parse import unquote
+
+          @cache
+          def source_lines(uri):
+              # Leave the original fingerprint when GitHub cannot read the source line.
+              if not uri or re.search(r"%(?![0-9a-fA-F]{2})", uri):
+                  return 0
+              try:
+                  name = unquote(uri, errors="strict")
+                  source = Path(name)
+                  if source.is_absolute() or "://" in name or name.endswith(("/", "/.")):
+                      return 0
+                  if ".." in source.parts or ".git" in source.parts:
+                      return 0
+                  if source.resolve() != source.absolute() or not source.is_file():
+                      return 0
+                  with source.open(encoding="utf-8", errors="replace") as stream:
+                      # The uploader fingerprints EOF, including an empty final line.
+                      chunks = iter(lambda: stream.read(65536), "")
+                      return 1 + sum(chunk.count("\n") for chunk in chunks)
+              except (OSError, ValueError, RuntimeError):
+                  return 0
 
           path = Path(os.environ["SCAN_DIR"]) / "results.sarif"
           report = json.loads(path.read_text(encoding="utf-8"))
@@ -190,6 +214,16 @@ jobs:
                   result.pop("ruleIndex", None)
                   for location in result.get("locations", []):
                       location["physicalLocation"]["artifactLocation"].pop("index", None)
+                  # Codacy 7.10.7 hashes the issue. Let upload-sarif hash the source line instead.
+                  partial = result.get("partialFingerprints", {})
+                  fingerprint = partial.get("primaryLocationLineHash")
+                  if (result.get("locations") and isinstance(fingerprint, str)
+                          and re.fullmatch("[0-9a-f]{1,32}", fingerprint)):
+                      primary = result["locations"][0]["physicalLocation"]
+                      line = primary.get("region", {}).get("startLine")
+                      uri = primary["artifactLocation"].get("uri")
+                      if isinstance(uri, str) and type(line) is int and 0 < line <= source_lines(uri):
+                          del partial["primaryLocationLineHash"]
                   target["results"].append(result)
               target["invocations"].extend(run.get("invocations", []))
           report["runs"] = list(combined.values())
