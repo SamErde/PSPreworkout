@@ -29,8 +29,8 @@ This cmdlet has no aliases.
 
 ## DESCRIPTION
 
-A shortcut to edit the WinGet settings file.
-This will create one if it does not already exist.
+Runs `winget settings` to open the WinGet settings file. WinGet creates the file if it does not already exist.
+WinGet must be available in the current session. The command reports a nonzero WinGet exit code as an error.
 
 ## EXAMPLES
 

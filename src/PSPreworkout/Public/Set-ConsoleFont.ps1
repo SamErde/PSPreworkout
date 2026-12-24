@@ -1,70 +1,35 @@
 function Set-ConsoleFont {
     <#
     .SYNOPSIS
-    Set the font for your consoles in Windows.
+    Set the default and per-application fonts for Windows Console Host.
 
     .DESCRIPTION
-    Set-ConsoleFont allows you to set the font for all of your registered Windows consoles (Windows PowerShell,
-    Windows Terminal, PowerShell, or Command Prompt). It provides tab-autocomplete for the font parameter, listing
-    all of the Nerd Fonts and monospace fonts installed in Windows.
+    Set-ConsoleFont sets FaceName for the current user under HKCU:\Console and its existing
+    application subkeys. It skips %%Startup and leaves Windows Terminal profiles unchanged.
+    Reopen the console to see the change. Shortcut settings can override these values.
+
+    Use -WhatIf to preview the targets or -Confirm to approve each one. If a registry operation
+    fails, the command stops. Earlier changes remain in place. Use -Verbose to see completed writes.
 
     .PARAMETER Font
-    The name of the font to set for your consoles in Windows.
+    The font family name. Tab completion suggests installed fonts by name, including common
+    monospace and Nerd Fonts. You can also enter a name directly.
+
+    .EXAMPLE
+    Set-ConsoleFont -Font 'FiraCode Nerd Font' -WhatIf
+
+    Preview the default and application settings that would change.
 
     .EXAMPLE
     Set-ConsoleFont -Font 'FiraCode Nerd Font'
     #>
     [CmdletBinding(SupportsShouldProcess, HelpUri = 'https://day3bits.com/PSPreworkout/Set-ConsoleFont')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseConsistentIndentation', '', Justification = 'Argument completers are weird.')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '', Justification = 'Set-ClassicConsoleFont calls ShouldProcess for each registry key.')]
     param (
-        [Parameter(Mandatory = $true)]
-        [ArgumentCompleter({
-                param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameter)
-                [System.Drawing.Text.InstalledFontCollection]::new().Families |
-                    Where-Object { $_.Name -match 'Mono|Courier|Consolas|Fixed|Console|Terminal|Nerd Font|NF[\s|\b]|NFP' } |
-                        ForEach-Object { "'$($_.Name)'" }
-            })]
+        [Parameter(Mandatory)]
         [string]$Font
     )
 
-    # Send non-identifying usage statistics to PostHog.
     Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
-
-    # Suppress PSScriptAnalyzer Errors
-    $commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameter | Out-Null
-
-    # Your logic to set the console font goes here
-    Write-Output "Setting console font to $Font."
-
-    if ($IsLinux -or $IsMacOS) {
-        Write-Information 'Setting the font is not yet supported in Linux or macOS.' -InformationAction Continue
-        return
-    }
-
-    try {
-        Get-ChildItem -Path 'HKCU:\Console' | ForEach-Object {
-            $ConsolePath = (($_.Name).Replace('HKEY_CURRENT_USER', 'HKCU:'))
-            if ($PSCmdlet.ShouldProcess($ConsolePath, "Set console font to $Font")) {
-                Set-ItemProperty -Path $ConsolePath -Name 'FaceName' -Value $Font
-            }
-        }
-    } catch {
-        throw "Failed to set console font: $_"
-    }
-}
-
-# Register the argument completer for Set-ConsoleFont.
-Register-ArgumentCompleter -CommandName Set-ConsoleFont -ParameterName Font -ScriptBlock {
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseConsistentIndentation', '', Justification = 'Argument completers are weird.')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '')]
-    param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameter)
-    [System.Drawing.Text.InstalledFontCollection]::new().Families |
-        Where-Object { $_.Name -match 'Mono|Courier|Consolas|Fixed|Console|Terminal|Nerd Font|NF[\s|\b]|NFP' } |
-            ForEach-Object { "'$($_.Name)'" }
-
-    # Suppress PSScriptAnalyzer Errors
-    $commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameter | Out-Null
+    Set-ClassicConsoleFont -Font $Font -Caller $PSCmdlet
 }

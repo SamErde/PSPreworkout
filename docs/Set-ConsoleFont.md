@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: https://day3bits.com/PSPreworkout/Set-ConsoleFont
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/24/2026
 PlatyPS schema version: 2024-05-01
 title: Set-ConsoleFont
 ---
@@ -13,7 +13,7 @@ title: Set-ConsoleFont
 
 ## SYNOPSIS
 
-Set the font for your consoles in Windows.
+Set the default and per-application fonts for Windows Console Host.
 
 ## SYNTAX
 
@@ -29,14 +29,24 @@ This cmdlet has no aliases.
 
 ## DESCRIPTION
 
-Set-ConsoleFont allows you to set the font for all of your registered Windows consoles (Windows PowerShell,
-Windows Terminal, PowerShell, or Command Prompt).
-It provides tab-autocomplete for the font parameter, listing
-all of the Nerd Fonts and monospace fonts installed in Windows.
+Set-ConsoleFont sets FaceName for the current user under `HKCU:\Console` and its existing
+application subkeys. It skips `%%Startup` and leaves Windows Terminal profiles unchanged.
+Reopen the console to see the change. Shortcut settings can override these values.
+
+Use -WhatIf to preview the targets or -Confirm to approve each one. If a registry operation
+fails, the command stops. Earlier changes remain in place. Use -Verbose to see completed writes.
 
 ## EXAMPLES
 
 ### EXAMPLE 1
+
+```powershell
+Set-ConsoleFont -Font 'FiraCode Nerd Font' -WhatIf
+```
+
+Preview the default and application settings that would change.
+
+### EXAMPLE 2
 
 ```powershell
 Set-ConsoleFont -Font 'FiraCode Nerd Font'
@@ -46,7 +56,8 @@ Set-ConsoleFont -Font 'FiraCode Nerd Font'
 
 ### -Font
 
-The name of the font to set for your consoles in Windows.
+The font family name. Tab completion suggests installed fonts by name, including common
+monospace and Nerd Fonts. You can also enter a name directly.
 
 ```yaml
 Type: System.String

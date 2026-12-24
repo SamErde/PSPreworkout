@@ -1,19 +1,24 @@
 function Edit-PSReadLineHistoryFile {
     <#
     .SYNOPSIS
-    Edit the PSReadLine History File
+    Edit the PSReadLine history file.
 
     .DESCRIPTION
-    Use this function to edit the PSReadLine history file. This may be useful if you want to reset some of your
-    autocomplete suggestions or remove commands that did not work.
+    Opens the history file configured in PSReadLine. This can be useful for removing commands from future history-based
+    suggestions. The command uses the VS Code launcher when the code command is available. Otherwise, it uses the
+    system's default file handler. If the configured history file does not exist, the command reports an error before
+    launching an editor.
 
     .EXAMPLE
     Edit-PSReadLineHistoryFile
-    #>
 
+    .NOTES
+    The filesystem may report that a symbolic link exists even when its target is missing. In that case, the editor
+    handles the missing target.
+    #>
     [CmdletBinding(HelpUri = 'https://day3bits.com/PSPreworkout/Edit-PSReadLineHistoryFile')]
     [Alias('Edit-HistoryFile')]
-    param ( )
+    param ()
 
     begin {
         # Send non-identifying usage statistics to PostHog.
@@ -21,20 +26,33 @@ function Edit-PSReadLineHistoryFile {
     }
 
     process {
-        $HistoryFilePath = (Get-PSReadLineOption).HistorySavePath
-        if ((Get-Command code)) {
-            # Open the file in Visual Studio Code if code found
+        try {
+            $historyFilePath = (Get-PSReadLineOption -ErrorAction Stop).HistorySavePath
+        } catch {
+            throw [System.InvalidOperationException]::new("Failed to read the PSReadLine history settings. $($_.Exception.Message)", $_.Exception)
+        }
+        if ([string]::IsNullOrWhiteSpace($historyFilePath)) {
+            throw 'PSReadLine did not provide a history file path. Check its HistorySavePath setting.'
+        }
+
+        # PSReadLine resolves relative history paths against the process working directory.
+        $historyFilePath = [System.IO.Path]::GetFullPath($historyFilePath)
+        if (-not [System.IO.File]::Exists($historyFilePath)) {
+            throw [System.IO.FileNotFoundException]::new("The PSReadLine history file does not exist at '$historyFilePath'.", $historyFilePath)
+        }
+
+        $code = Get-Command -Name code -ErrorAction Ignore
+        if ($code) {
             try {
-                code $HistoryFilePath
+                Invoke-PSPreworkoutEditorLauncher -Command $code -Argument $historyFilePath
             } catch {
-                throw "Failed to open history file in VS Code: $_"
+                throw [System.InvalidOperationException]::new("Failed to open the PSReadLine history file in VS Code. $($_.Exception.Message)", $_.Exception)
             }
         } else {
-            # Open the text file with the default file handler if VS Code is not found.
             try {
-                Start-Process $HistoryFilePath
+                Start-Process -FilePath $historyFilePath -ErrorAction Stop
             } catch {
-                throw "Failed to open history file with default handler: $_"
+                throw [System.InvalidOperationException]::new("Failed to open the PSReadLine history file with the default file handler. $($_.Exception.Message)", $_.Exception)
             }
         }
     }

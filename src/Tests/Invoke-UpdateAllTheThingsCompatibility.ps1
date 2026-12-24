@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Runs the focused Update-AllTheThings compatibility tests.
+Runs the focused cross-platform compatibility tests for PSPreworkout commands and Update-AllTheThings.
 
 .DESCRIPTION
 Installs the supported Pester version when necessary and runs the focused test
@@ -23,13 +23,17 @@ $InstalledPester = Get-Module -ListAvailable -Name Pester |
     Select-Object -First 1
 
 if (-not $InstalledPester) {
-    Install-Module -Name Pester -RequiredVersion $PesterVersion -Scope CurrentUser -Force -SkipPublisherCheck
+    Install-Module -Name Pester -RequiredVersion $PesterVersion -Scope CurrentUser -Force -SkipPublisherCheck -ErrorAction Stop
 }
 
-Import-Module -Name Pester -RequiredVersion $PesterVersion -Force
+Import-Module -Name Pester -RequiredVersion $PesterVersion -Force -ErrorAction Stop
 
 $Configuration = New-PesterConfiguration
 $Configuration.Run.Path = @(
+    (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\EditorCommands.Tests.ps1')
+    (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Get-HashtableValueType.Tests.ps1')
+    (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Get-PowerShellPortable.Tests.ps1')
+    (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Test-IsElevated.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Update-AllTheThings.Contract.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Update-AllTheThings.Cli.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Update-AllTheThings.WinGet.Tests.ps1')

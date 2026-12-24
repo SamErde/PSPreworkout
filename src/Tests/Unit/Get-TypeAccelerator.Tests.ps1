@@ -1,49 +1,43 @@
 BeforeAll {
-    # Also protect direct Invoke-Pester runs of this file, before any module imports.
     $env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'
+    Import-Module "$PSScriptRoot/../../PSPreworkout/PSPreworkout.psd1" -Force
 }
 
-<#
-BeforeAll {
-    Set-Location -Path $PSScriptRoot
-    $ModuleName = 'PSPreworkout'
-    $PathToManifest = [System.IO.Path]::Combine('..', '..', 'Artifacts', "$ModuleName.psd1")
-    #if the module is already in memory, remove it
-    Get-Module $ModuleName -ErrorAction SilentlyContinue | Remove-Module -Force
-    Import-Module $PathToManifest -Force
-}
-#>
+Describe 'Get-TypeAccelerator' -Tag Unit {
+    It 'publishes the command help URI' {
+        (Get-Command Get-TypeAccelerator).HelpUri | Should -BeExactly 'https://day3bits.com/PSPreworkout/Get-TypeAccelerator'
+    }
 
-Describe 'Get-TypeAccelerator Tests' -Tag Unit {
-    Context 'Function Tests' {
-        It 'Function should exist' {
-            Get-Command -Name Get-TypeAccelerator | Should -Not -BeNullOrEmpty
-        }
+    It 'returns one typed result for a case-insensitive exact name' {
+        $rows = @(Get-TypeAccelerator -Name 'InT')
+        $rows.Count | Should -Be 1
+        $row = $rows[0]
+        $row.PSObject.TypeNames[0] | Should -BeExactly 'PSTypeAccelerator'
+        (Get-Command Get-TypeAccelerator).OutputType.Name | Should -BeExactly 'PSTypeAccelerator'
+        $row.Name | Should -BeExactly 'int'
+        $row.Type | Should -BeOfType [string]
+        $row.Type | Should -BeExactly 'System.Int32'
+        $row.PSVersion | Should -Be $PSVersionTable.PSVersion
+    }
 
-        It 'Function should have valid HelpUri' {
-            (Get-Command -Name Get-TypeAccelerator).HelpUri | Should -BeExactly 'https://day3bits.com/PSPreworkout/Get-TypeAccelerator'
-        }
+    It 'lists the session accelerators by default' {
+        $registry = [PSObject].Assembly.GetType('System.Management.Automation.TypeAccelerators')::Get
+        $expected = @($registry.Keys)
+        Compare-Object $expected (Get-TypeAccelerator).Name -CaseSensitive | Should -BeNullOrEmpty
+    }
 
-        It 'Function should return an object' {
-            $result = Get-TypeAccelerator
-            $result | Should -BeOfType 'Object'
-        }
+    It 'returns all and only matching names for a positional wildcard' {
+        $expected = (Get-TypeAccelerator).Name -like 'ps*'
+        $actual = (Get-TypeAccelerator 'PS*').Name
+        $actual | Should -Contain 'psobject'
+        Compare-Object $expected $actual | Should -BeNullOrEmpty
+    }
 
-        It 'Function should return non-empty output' {
-            $result = Get-TypeAccelerator
-            $result | Should -Not -BeNullOrEmpty
-        }
+    It 'emits nothing for an unknown name' {
+        @(Get-TypeAccelerator -Name 'NoSuchTypeAccelerator').Count | Should -Be 0
+    }
 
-        It 'Function should filter by exact name' {
-            $result = Get-TypeAccelerator -Name 'mailaddress'
-            $result.Name | Should -Contain 'mailaddress'
-        }
-
-        It 'Function should filter by wildcard name' {
-            $result = Get-TypeAccelerator -Name 'ps*'
-            $result.Name | Should -Match 'ps.*'
-        }
+    It 'reports an invalid wildcard pattern' {
+        { Get-TypeAccelerator -Name '[bad' -ErrorAction Stop } | Should -Throw
     }
 }
-
-# Remove-Module $ModuleName -Force
