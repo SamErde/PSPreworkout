@@ -43,6 +43,17 @@ Describe 'Install-CommandNotFoundUtility' {
     }
 
     Context 'Windows with PowerShell 7.4 or later' -Skip:($PSVersionTable.PSVersion -lt [version]'7.4.0') {
+        BeforeAll {
+            # Pester needs command metadata even on runners without PowerShellGet.
+            if (-not (Get-Command -Name Install-Module -ErrorAction SilentlyContinue)) {
+                Set-Item -Path Function:Install-Module -Value {
+                    [CmdletBinding(SupportsShouldProcess)]
+                    param ([string]$Name, [string]$Scope, [switch]$Force)
+                    throw "Unexpected installation of $Name (Scope=$Scope, Force=$Force)."
+                }
+            }
+        }
+
         BeforeEach {
             $originalPlatform = $IsWindows
             Set-Variable -Name IsWindows -Value $true -Force
