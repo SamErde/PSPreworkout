@@ -7,7 +7,7 @@ Describe 'Update-AllTheThings WinGet behavior' {
     It 'upgrades user packages before optional tools on a Windows client without a Server prompt' {
         $Result = & $InvokeCli -TestPlatform Windows -Available 'gh', 'copilot', 'winget'
 
-        $Result.CaptionChecks | Should -Be 1
+        $Result.ProductChecks | Should -Be 1
         $Result.ServerPrompts | Should -Be 0
         $Result.Calls | Should -HaveCount 3
         $Result.Calls.Name | Should -BeExactly @('winget', 'gh', 'copilot')
@@ -15,7 +15,7 @@ Describe 'Update-AllTheThings WinGet behavior' {
         $Result.Calls[0].Arguments | Should -BeExactly @(
             'upgrade', '--silent', '--scope', 'user', '--accept-package-agreements', '--accept-source-agreements', '--all'
         )
-        $Result.Information[1] | Should -BeExactly '[4] Updating WinGet Packages'
+        $Result.Information[1] | Should -BeExactly 'Updating WinGet Packages'
         $Result.Progress[0] | Should -BeExactly 'Updating WinGet Packages (80%)'
         $Result.HostOutput | Should -BeExactly @('stdout from winget', 'stdout from gh', 'stdout from copilot')
         $Result.Output | Should -HaveCount 0
@@ -26,9 +26,9 @@ Describe 'Update-AllTheThings WinGet behavior' {
         @{ Decision = 'refusal'; Choice = 1; Expected = @('gh') }
     ) {
         $Result = & $InvokeCli -TestPlatform Windows -Available 'winget', 'gh' `
-            -Caption 'Windows Server 2025 Datacenter' -ServerChoice $Choice
+            -ProductType 3 -ServerChoice $Choice
 
-        $Result.CaptionChecks | Should -Be 1
+        $Result.ProductChecks | Should -Be 1
         $Result.ServerPrompts | Should -Be 1
         $Result.Calls | Should -HaveCount $Expected.Count
         $Result.Calls.Name | Should -BeExactly $Expected
@@ -37,12 +37,12 @@ Describe 'Update-AllTheThings WinGet behavior' {
     }
 
     It 'warns and skips WinGet when Windows cannot be identified' {
-        $Result = & $InvokeCli -TestPlatform Windows -Available 'winget' -Caption ''
+        $Result = & $InvokeCli -TestPlatform Windows -Available 'winget' -ProductType 0
 
-        $Result.CaptionChecks | Should -Be 1
+        $Result.ProductChecks | Should -Be 1
         $Result.ServerPrompts | Should -Be 0
         $Result.Calls | Should -HaveCount 0
-        $Result.Warnings | Should -BeExactly 'Unable to determine the Windows operating system caption. Skipping WinGet updates as a safety precaution.'
+        $Result.Warnings | Should -BeExactly 'Skipping WinGet. Unable to identify the Windows product type.'
         $Result.Output | Should -HaveCount 0
     }
 
@@ -54,23 +54,36 @@ Describe 'Update-AllTheThings WinGet behavior' {
     ) {
         $Result = & $InvokeCli -TestPlatform $Platform -Available $Tools -Options $Options
 
-        $Result.CaptionChecks | Should -Be 0
+        $Result.ProductChecks | Should -Be 0
         $Result.ServerPrompts | Should -Be 0
         $Result.Calls | Should -HaveCount 1
         $Result.Calls[0].Name | Should -BeExactly 'gh'
         $Result.Output | Should -HaveCount 0
     }
 
-    It 'bypasses the additional Server prompt with <Option>' -ForEach @(
-        @{ Option = '-AcceptPrompts'; Options = @{ AcceptPrompts = $true } }
-        @{ Option = '-Confirm:$false'; Options = @{ Confirm = $false } }
+    It 'checks Server consent with <Option>' -ForEach @(
+        @{ Option = '-AcceptPrompts'; Options = @{ AcceptPrompts = $true }; Calls = 1 }
+        @{ Option = '-Confirm:$false'; Options = @{ Confirm = $false }; Calls = 0 }
+        @{ Option = '-NonInteractive'; Options = @{ NonInteractive = $true }; Calls = 0 }
+        @{ Option = 'unattended approval'; Options = @{ NonInteractive = $true; AcceptPrompts = $true }; Calls = 1 }
     ) {
-        $Result = & $InvokeCli -TestPlatform Windows -Available 'winget' -Caption 'Windows Server 2025' -Options $Options
-
-        $Result.CaptionChecks | Should -Be 0
+        $Result = & $InvokeCli -TestPlatform Windows -Available 'winget' -ProductType 2 -Options $Options
+        $Result.ProductChecks | Should -Be 1
         $Result.ServerPrompts | Should -Be 0
-        $Result.Calls | Should -HaveCount 1
-        $Result.Calls[0].Name | Should -BeExactly 'winget'
+        $Result.Calls | Should -HaveCount $Calls
+        if ($Calls -and $Options.NonInteractive) {
+            $Result.Calls[0].Arguments | Should -Contain '--disable-interactivity'
+        }
         $Result.Output | Should -HaveCount 0
+    }
+
+    It 'skips unknown Windows even when unattended approval was given' {
+        $Options = @{ Only = 'WinGet'; AcceptPrompts = $true; NonInteractive = $true; PassThru = $true }
+        $Result = & $InvokeCli -TestPlatform Windows -Available 'winget' -ProductType 7 -Options $Options
+        $Result.ProductChecks | Should -Be 1
+        $Result.ServerPrompts | Should -Be 0
+        $Result.Calls | Should -HaveCount 0
+        $Result.Output.Status | Should -Be 'Skipped'
+        $Result.Output.Message | Should -Match 'product type'
     }
 }

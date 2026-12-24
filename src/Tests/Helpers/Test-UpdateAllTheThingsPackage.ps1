@@ -93,16 +93,17 @@ if ($Messages[0] -notmatch "(?m)\bv$VersionPattern[ \t]*\r?$") {
     throw "Expected version $ExpectedVersion in the runtime banner. Got $($Messages[0])"
 }
 
-foreach ($Message in @(
-    '[2] Updating 1 PowerShell Modules'
-    '[7] Updating GitHub CLI Extensions'
-    '[8] Updating GitHub Copilot CLI'
-    '[9] Updating Chocolatey Packages'
-    'Done.'
-)) {
-    if ($Messages -notcontains $Message) {
-        throw "Missing package output '$Message'."
-    }
+if ($Messages[-1] -notmatch '^Completed 0, skipped 0, previewed [1-9][0-9]*, failed 0\.$') {
+    throw "Unexpected preview summary. $($Messages[-1])"
+}
+
+$WhatIfPreference = $true
+$PSDefaultParameterValues = @{ 'Invoke-UpdateTarget:WhatIf' = $false }
+$Preview = @(Update-AllTheThings -Only Modules, GitHubCLI, Copilot, Chocolatey -PassThru 6>$null)
+$WhatIfPreference = $false
+if (($Preview.Target -join ',') -ne 'Modules,GitHubCLI,Copilot,Chocolatey' -or
+    ($Preview.Status -join ',') -ne 'WhatIf,WhatIf,WhatIf,WhatIf' -or $script:UpdateAttempts.Count) {
+    throw 'Unexpected package behavior under inherited WhatIf.'
 }
 
 # WhatIf and platform checks skip some calls, including native updates.

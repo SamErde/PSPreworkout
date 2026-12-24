@@ -6,6 +6,8 @@ BeforeDiscovery {
         @{ Name = 'SkipWinGet' }
         @{ Name = 'IncludeChocolatey' }
         @{ Name = 'AcceptPrompts' }
+        @{ Name = 'NonInteractive' }
+        @{ Name = 'PassThru' }
     )
 
     $SuppressionCases = @(
@@ -56,18 +58,38 @@ Describe 'Update-AllTheThings command contract' {
 
     It 'documents the command synopsis and examples' {
         $Help.Synopsis | Should -Not -BeNullOrEmpty
-        $Help.Examples.Example | Should -HaveCount 2
+        $Help.Examples.Example | Should -HaveCount 4
     }
 
     It 'documents cross-platform AcceptPrompts behavior' {
         $ParameterHelp = Get-Help -Name Update-AllTheThings -Parameter AcceptPrompts
 
-        $ParameterHelp.Description.Text | Should -Match 'accept prompts.*Linux'
-        $ParameterHelp.Description.Text | Should -Match 'WinGet.*Windows Server'
+        ($ParameterHelp.Description.Text -join " ") | Should -Match 'accept prompts.*Linux'
+        ($ParameterHelp.Description.Text -join " ") | Should -Match 'WinGet.*Windows Server'
     }
 
     It 'documents GitHub CLI updates' {
         $Help.Description.Text | Should -Match 'GitHub CLI'
         $Help.Description.Text | Should -Match 'GitHub Copilot CLI'
+    }
+}
+
+Describe 'Update-AllTheThings selection validation' {
+    BeforeEach {
+        Mock Get-PSPreworkoutPlatform { throw 'Unexpected platform check' }
+        Mock Test-PSPreworkoutCommand { throw 'Unexpected command discovery' }
+    }
+
+    It 'rejects <Case> before discovery' -ForEach @(
+        @{ Case = 'empty selection'; Options = @{ Only = @() } }
+        @{ Case = 'null selection'; Options = @{ Only = $null } }
+        @{ Case = 'unknown target'; Options = @{ Only = 'Everything' } }
+        @{ Case = 'mixed selection'; Options = @{ Only = 'Help'; SkipModules = $true } }
+        @{ Case = 'mixed opt-in'; Options = @{ Only = 'Modules'; IncludeChocolatey = $true } }
+        @{ Case = 'unattended confirmation'; Options = @{ NonInteractive = $true; Confirm = $true } }
+    ) {
+        { Update-AllTheThings @Options } | Should -Throw
+        Should -Invoke Get-PSPreworkoutPlatform -Exactly 0
+        Should -Invoke Test-PSPreworkoutCommand -Exactly 0
     }
 }

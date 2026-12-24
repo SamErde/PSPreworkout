@@ -2,7 +2,7 @@
 param(
     [string[]]$Available = @(),
     [string]$TestPlatform = 'Linux',
-    [string]$Caption = 'Microsoft Windows 11 Pro',
+    [int]$ProductType = 1,
     [int]$ServerChoice = 1,
     [string]$FailTool,
     [hashtable]$Options = @{}
@@ -14,6 +14,9 @@ $ConfirmPreference = 'High'
 $WhatIfPreference = $false
 $OriginalPath = $env:PATH
 $OriginalModulePath = $env:PSModulePath
+$Variables = $ExecutionContext.SessionState.PSVariable
+$Previous = $Variables.Get('global:LASTEXITCODE')
+if ($null -ne $Previous) { $PreviousCode = $Previous.Value }
 try {
     $env:PATH = ''
     $env:PSModulePath = [System.IO.Path]::Combine($PSHOME, 'Modules')
@@ -21,7 +24,7 @@ try {
     $PSModuleAutoLoadingPreference = 'None'
     . (Join-Path -Path $PSScriptRoot -ChildPath 'Update-AllTheThings.TestHelpers.ps1')
 
-    $Result = [PSCustomObject]@{
+    $script:Trace = [PSCustomObject]@{
         Calls           = @()
         HostOutput      = @()
         Output          = @()
@@ -30,51 +33,58 @@ try {
         Information     = @()
         Progress        = @()
         Failure         = $null
-        ChocolateyCalls = 0
-        CaptionChecks   = 0
+        ProductChecks   = 0
         ServerPrompts   = 0
     }
 
     $Environment = @{
         TestPlatform = $TestPlatform
         Available    = $Available
-        Caption      = $Caption
+        ProductType  = $ProductType
         ServerChoice = $ServerChoice
     }
 
     # Scope every fake to this script, even if a caller already defines that function.
     Set-Item -Path Function:local:Get-PSPreworkoutPlatform -Value { $Environment.TestPlatform }
     Set-Item -Path Function:local:Test-PSPreworkoutCommand -Value { param($Name) $Name -cin $Environment.Available }
-    Set-Item -Path Function:local:Get-WindowsOperatingSystemCaption -Value {
-        $Result.CaptionChecks++
-        $Environment.Caption
+    Set-Item -Path Function:local:Get-WindowsProductType -Value {
+        $script:Trace.ProductChecks++
+        $Environment.ProductType
     }
     Set-Item -Path Function:local:Read-WinGetServerChoice -Value {
-        $Result.ServerPrompts++
+        $script:Trace.ServerPrompts++
         $Environment.ServerChoice
     }
-    foreach ($Stage in 'Set-UpdateRepositoryTrust', 'Update-PowerShellArtifact', 'Update-LinuxPackage', 'Update-MacOSPackage') {
-        Set-Item -Path "Function:local:$Stage" -Value {}
+    Set-Item -Path Function:local:Invoke-UnattendedNativeCommand -Value {
+        param($Name, $ArgumentList)
+        $script:Trace.Calls += [PSCustomObject]@{ Name = $Name; Arguments = $ArgumentList }
+        if ($Name -ceq $FailTool) { return 23 }
+        return 0
     }
-    Set-Item -Path Function:local:Update-ChocolateyPackage -Value { $Result.ChocolateyCalls++ }
+    Set-Item -Path Function:local:Invoke-UnattendedPowerShell -Value { throw 'Unexpected PowerShell command.' }
+    if (-not $Options.ContainsKey('Only')) {
+        $Options.SkipModules = $Options.SkipScripts = $Options.SkipHelp = $true
+    }
     Set-Item -Path Function:local:Write-Progress -Value {
         param($CurrentOperation, $PercentComplete, [switch]$Completed)
 
         if ($Completed) {
-            $Result.Progress += 'Completed'
+            $script:Trace.Progress += 'Completed'
         } else {
-            $Result.Progress += "$CurrentOperation ($PercentComplete%)"
+            $script:Trace.Progress += "$CurrentOperation ($PercentComplete%)"
         }
     }
-    Set-Item -Path Function:local:Out-Host -Value { process { $Result.HostOutput += $_ } }
+    Set-Item -Path Function:local:Out-Default -Value {
+        param([Parameter(ValueFromPipeline)][psobject]$InputObject)
+        process { $script:Trace.HostOutput += $InputObject }
+    }
 
     # Record attempted tools even when discovery said they were absent.
     foreach ($Tool in 'gh', 'copilot', 'winget') {
         Set-Item -Path "Function:local:$Tool" -Value {
             $Name = $MyInvocation.MyCommand.Name
-            $Result.Calls += [PSCustomObject]@{ Name = $Name; Arguments = $args }
-            $Code = if ($Name -ceq $FailTool) { 23 } else { 0 }
-            Set-Variable -Scope 1 -Name LASTEXITCODE -Value $Code -WhatIf:$false -Confirm:$false
+            $script:Trace.Calls += [PSCustomObject]@{ Name = $Name; Arguments = $args }
+            $global:LASTEXITCODE = if ($Name -ceq $FailTool) { 23 } else { 0 }
             "stdout from $Name"
         }
         if ((Get-Command -Name $Tool).CommandType -ne 'Function') {
@@ -87,21 +97,26 @@ try {
         Update-AllTheThings @Options -ErrorAction Continue -Verbose 2>&1 3>&1 4>&1 6>&1 |
             ForEach-Object {
                 if ($_ -is [System.Management.Automation.VerboseRecord]) {
-                    $Result.Verbose += $_.Message
+                    $script:Trace.Verbose += $_.Message
                 } elseif ($_ -is [System.Management.Automation.WarningRecord]) {
-                    $Result.Warnings += $_.Message
+                    $script:Trace.Warnings += $_.Message
                 } elseif ($_ -is [System.Management.Automation.InformationRecord]) {
-                    $Result.Information += [string]$_.MessageData
+                    $script:Trace.Information += [string]$_.MessageData
                 } else {
-                    $Result.Output += $_
+                    $script:Trace.Output += $_
                 }
             }
     } catch {
         if (-not $FailTool) { throw }
-        $Result.Failure = $_.Exception.Message
+        $script:Trace.Failure = $_.Exception.Message
     }
-    $Result
+    $script:Trace
 } finally {
     $env:PATH = $OriginalPath
     $env:PSModulePath = $OriginalModulePath
+    if ($null -eq $Previous) {
+        $Variables.Remove('global:LASTEXITCODE')
+    } else {
+        $Previous.Value = $PreviousCode
+    }
 }
