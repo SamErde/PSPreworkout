@@ -1,8 +1,12 @@
 # PSPreworkout
 
-PSPreworkout checks the current shell's privileges before choosing how to run package updates.
+PSPreworkout helps users configure their PowerShell environment.
 
 ## Language
+
+**Default terminal**
+The application Windows uses to host console sessions for the current user, such as Windows Terminal.
+The shell running inside it can be PowerShell, Windows PowerShell, or Command Prompt.
 
 **Elevated shell**
 A shell whose current Windows access token has the Administrators role enabled, or whose effective

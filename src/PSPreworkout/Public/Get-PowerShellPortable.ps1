@@ -4,144 +4,234 @@ function Get-PowerShellPortable {
     Download a portable version of PowerShell to run anywhere on demand.
 
     .DESCRIPTION
-    This function helps you download a zipped copy of the latest version of PowerShell that can be run without needing to install it.
+    Downloads the portable archive for the current operating system and architecture from the latest
+    stable PowerShell release. The archive can be extracted and run without installing PowerShell.
+    A successful download replaces an archive of the same name. A failed download keeps any existing archive.
+    Status messages use the information stream.
 
     .PARAMETER Path
-    The directory path to download the PowerShell zip or tar.gz file into. Do not include a filename for the download.
+    An existing file system directory for the downloaded archive. The default is ~/Downloads,
+    which is created when needed.
 
     .PARAMETER Extract
-    Extract the file after downloading.
+    Extract the archive into a directory named after the archive, without its extension.
+    Omit this switch or pass -Extract:$false to download only. The archive is kept if extraction fails.
+    Extracting into an existing directory overwrites matching files and keeps unrelated files.
+    Before updating files, the command rejects symbolic links, junctions, other reparse points,
+    and file or directory conflicts at the destination.
+    If updating an existing directory fails, some files may have been updated.
+    On Linux and macOS, extraction requires tar.
 
     .EXAMPLE
-    Get-PowerShellPortable -Path $HOME -Extract
+    Get-PowerShellPortable -Path $HOME -Extract -InformationAction Continue
 
-    Download the latest ZIP/TAR of PowerShell to your $HOME folder. It will be extracted into a folder that matches the filename of the compressed archive.
+    Download and extract the latest portable PowerShell release in your home directory and show
+    the download and extraction status.
+
+    .OUTPUTS
+    None
     #>
 
     [CmdletBinding(HelpUri = 'https://day3bits.com/PSPreworkout/Get-PowerShellPortable')]
     [Alias('Get-PSPortable')]
     param (
-        # The directory path to download the PowerShell zip or tar.gz file into. Do not include a filename for the download.
         [Parameter()]
-        [ValidateScript({ Test-Path -Path $_ -PathType Container })]
+        [ValidateNotNullOrEmpty()]
         [string]
         $Path,
 
-        # Extract the file after downloading.
         [Parameter()]
         [switch]
         $Extract
     )
 
+    function Write-PortableError {
+        param([string]$Message)
+
+        $errorRecord = [System.Management.Automation.ErrorRecord]::new(
+            [System.InvalidOperationException]::new($Message),
+            'PowerShellPortableFailed',
+            [System.Management.Automation.ErrorCategory]::InvalidOperation,
+            $null
+        )
+        $PSCmdlet.WriteError($errorRecord)
+    }
+
+    function Write-PortableFile {
+        param([string]$Source, [string]$Destination)
+
+        if ([System.IO.File]::Exists($Destination)) {
+            [System.IO.File]::Replace($Source, $Destination, [NullString]::Value)
+        } else {
+            [System.IO.File]::Move($Source, $Destination)
+        }
+    }
+
     # Send non-identifying usage statistics to PostHog.
-    Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
-
-    #region Determine Download Uri
-    $DownloadLinks = (Invoke-RestMethod -Uri 'https://api.github.com/repos/PowerShell/PowerShell/releases/latest').assets.browser_download_url
-
-    # Can use [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier for simpler platform targeting, but it may not be available in older PowerShell versions.
-    # Determine the platform and architecture
-    $RuntimeInfo = [System.Runtime.InteropServices.RuntimeInformation]
-
-    $Architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
-    # OSArchitecture isn't present in older versions of .NET Framework, so use the environment variable as a fallback for Windows.
-    if (-not $Architecture) { $Architecture = $([System.Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE')).Replace('AMD64', 'X64') }
-
-    # Set the pattern for the ZIP file based on the OS and architecture
-    $FilePattern =
-    if ( $RuntimeInfo::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows) ) {
-        "win-$Architecture.zip"
-    } elseif ( $RuntimeInfo::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Linux) ) {
-        "linux-$Architecture.tar.gz"
-    } elseif ( $RuntimeInfo::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::OSX) ) {
-        "osx-$Architecture.tar.gz"
-    } else {
-        Write-Error "Operating system unknown: $($PSVersionTable.OS)."
-        return
-    }
-
-    $DownloadUrl = $DownloadLinks | Where-Object { $_ -match $FilePattern }
-    $FileName = ($DownloadUrl -split '/')[-1]
-
-    if (-not $PSBoundParameters.ContainsKey('Path')) {
-        $Path = [System.IO.Path]::Combine($HOME, 'Downloads')
-    } else {
-        # Resolves an issue with ~ not resolving properly in the script during the file extraction steps.
-        $Path = Resolve-Path $Path
-    }
-
-    $OutFilePath = [System.IO.Path]::Combine($Path, $FileName)
-    $PwshDirectory = "$([System.IO.Path]::GetFileNameWithoutExtension($OutFilePath) -replace '\.tar$', '')"
-    if (-not (Test-Path (Join-Path -Path $Path -ChildPath $PwshDirectory))) {
-        try {
-            New-Item -Name $PwshDirectory -Path $Path -ItemType Directory
-        } catch {
-            Write-Warning "Unable to create the directory $PwshDirectory in $Path."
-        }
-    }
-    $PwshPath = Join-Path -Path $Path -ChildPath $PwshDirectory
-    #endregion Determine Download Uri
-
-    #region Download PowerShell
     try {
-        Invoke-WebRequest -Uri $DownloadUrl -OutFile $OutFilePath
-        Write-Information -MessageData "PowerShell has been downloaded to $OutFilePath."
+        Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys -ErrorAction Stop
     } catch {
-        Write-Error "Failed to download $DownloadUrl to $Path."
-        $_
+        Write-Debug "Could not collect PSPreworkout telemetry. $_"
+    }
+
+    $platform = Get-PSPreworkoutPlatform
+    switch ($platform) {
+        'Windows' { $platformName = 'win'; $extension = 'zip' }
+        'Linux' { $platformName = 'linux'; $extension = 'tar.gz' }
+        'macOS' { $platformName = 'osx'; $extension = 'tar.gz' }
+        default {
+            Write-PortableError 'The current operating system is not supported by Get-PowerShellPortable.'
+            return
+        }
+    }
+
+    $architecture = Get-PSPreworkoutOSArchitecture
+    switch ($architecture) {
+        'AMD64' { $architecture = 'x64' }
+        'Arm' {
+            if ($platform -eq 'Linux') {
+                $architecture = 'arm32'
+            }
+        }
+    }
+
+    if (-not $architecture) {
+        Write-PortableError 'Could not determine the operating system architecture.'
         return
     }
-    #endregion Download PowerShell
 
-    if ($IsWindows -or (-not $IsLinux -and -not $IsMacOS)) {
-        Unblock-File -Path $OutFilePath
+    $useDefaultPath = -not $PSBoundParameters.ContainsKey('Path')
+    if ($useDefaultPath) {
+        $destination = Join-Path -Path $HOME -ChildPath 'Downloads'
+    } else {
+        try {
+            $directory = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+            if ($directory.PSProvider.Name -ne 'FileSystem' -or -not $directory.PSIsContainer) {
+                throw 'The path must be an existing file system directory.'
+            }
+            $destination = $directory.FullName
+        } catch {
+            Write-PortableError "Invalid download directory '$Path'. $_"
+            return
+        }
     }
 
-    #region Extract PowerShell
-    if ($PSBoundParameters.ContainsKey('Extract')) {
+    try {
+        $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/PowerShell/PowerShell/releases/latest' -UseBasicParsing -ErrorAction Stop
+    } catch {
+        Write-PortableError "Could not get the latest PowerShell release. $_"
+        return
+    }
 
-        if ($IsLinux -or $IsMacOS) {
-            # Decompress the GZip file
-            $GZipFile = $OutFilePath
-            $TarFile = $GZipFile -replace '\.gz$', ''
+    $assetSuffix = "$platformName-$architecture.$extension"
+    $assetPattern = '^powershell-[0-9][a-z0-9.-]*-' + [regex]::Escape($assetSuffix) + '\z'
+    $assets = @($release.assets | Where-Object { $_.name -match $assetPattern })
+    if ($assets.Count -ne 1) {
+        Write-PortableError "Expected one downloadable PowerShell archive matching '$assetSuffix' in the latest release. Found $($assets.Count) matching assets."
+        return
+    }
 
-            $SourceStream = $null
-            $TargetStream = $null
-            $GZipStream = $null
-            try {
-                $SourceStream = [System.IO.FileStream]::new($GZipFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
-                $TargetStream = [System.IO.FileStream]::new($TarFile, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
-                $GZipStream = [System.IO.Compression.GzipStream]::new($SourceStream, [System.IO.Compression.CompressionMode]::Decompress)
-                $GZipStream.CopyTo($TargetStream)
-            } finally {
-                if ($GZipStream) { $GZipStream.Dispose() }
-                if ($TargetStream) { $TargetStream.Dispose() }
-                if ($SourceStream) { $SourceStream.Dispose() }
-            }
+    if ([string]::IsNullOrWhiteSpace($assets[0].browser_download_url)) {
+        Write-PortableError "The release asset '$($assets[0].name)' has no download URL."
+        return
+    }
 
-            # Use tar command to extract the .tar file
-            tar -xf $TarFile -C $PwshPath
-            Write-Information -MessageData "PowerShell has been extracted to $PwshPath." -InformationAction Continue
+    $archivePath = Join-Path -Path $destination -ChildPath $assets[0].name
+    $downloadPath = Join-Path -Path $destination -ChildPath ".$([guid]::NewGuid()).download"
+    try {
+        if ($useDefaultPath) {
+            $null = [System.IO.Directory]::CreateDirectory($destination)
         }
 
-        if (-not $IsLinux -and -not $IsMacOS) {
-            # Windows
-            try {
-                # Expand the zip file into a folder that matches the zip filename without the zip extension
-                if (Test-Path -PathType Container -Path (Join-Path -Path $Path -ChildPath $PwshDirectory)) {
-                    Expand-Archive -Path $OutFilePath -DestinationPath (Join-Path -Path $Path -ChildPath $PwshDirectory) -Force
-                    Write-Information -MessageData "PowerShell has been extracted to $PwshPath" -InformationAction Continue
-                    Write-Information -MessageData "Run '$PwshPath\pwsh.exe' to launch the latest version of PowerShell without installing it!" -InformationAction Continue
-                } else {
-                    Write-Warning -Message "The target folder $Path\$PwshDirectory does not exist." -WarningAction Stop
+        Invoke-WebRequest -Uri $assets[0].browser_download_url -OutFile $downloadPath -UseBasicParsing -ErrorAction Stop
+        Write-PortableFile -Source $downloadPath -Destination $archivePath
+    } catch {
+        Write-PortableError "Could not download PowerShell to '$archivePath'. $_"
+        return
+    } finally {
+        if ([System.IO.File]::Exists($downloadPath)) {
+            Remove-Item -LiteralPath $downloadPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Write-Information "PowerShell has been downloaded to $archivePath."
+    if ($platform -eq 'Windows') {
+        try {
+            Unblock-File -LiteralPath $archivePath -ErrorAction Stop
+        } catch {
+            Write-PortableError "Could not unblock the downloaded PowerShell archive '$archivePath'. $_"
+            return
+        }
+    }
+    if (-not $Extract) {
+        return
+    }
+
+    $directoryName = [System.IO.Path]::GetFileNameWithoutExtension($assets[0].name) -replace '\.tar$', ''
+    $pwshPath = Join-Path -Path $destination -ChildPath $directoryName
+    $stagingPath = Join-Path -Path $destination -ChildPath ".$([guid]::NewGuid()).extract"
+    try {
+        $null = [System.IO.Directory]::CreateDirectory($stagingPath)
+
+        if ($platform -eq 'Windows') {
+            # Expand-Archive resolves its destination as a wildcard path even with a literal source.
+            $archiveDestination = [System.Management.Automation.WildcardPattern]::Escape($stagingPath)
+            Expand-Archive -LiteralPath $archivePath -DestinationPath $archiveDestination -Force -ErrorAction Stop
+        } else {
+            $tar = Get-Command -Name tar -CommandType Application -ErrorAction Stop | Select-Object -First 1
+            $tarOutput = & $tar.Source -xzf $archivePath -C $stagingPath 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                throw "tar exited with code ${LASTEXITCODE}. $($tarOutput -join ' ')"
+            }
+        }
+        if ([System.IO.Directory]::Exists($pwshPath)) {
+            $reparsePoint = [System.IO.FileAttributes]::ReparsePoint
+            if ([System.IO.File]::GetAttributes($pwshPath) -band $reparsePoint) {
+                throw "The extraction directory '$pwshPath' is a link."
+            }
+
+            # Check existing entries before moving any files into the destination.
+            $targets = foreach ($item in Get-ChildItem -LiteralPath $stagingPath -Recurse -Force -ErrorAction Stop) {
+                $relativePath = $item.FullName.Substring($stagingPath.Length + 1)
+                $targetPath = Join-Path -Path $pwshPath -ChildPath $relativePath
+                $attributes = try {
+                    [System.IO.File]::GetAttributes($targetPath)
+                } catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] {
+                    $null
                 }
-            } catch {
-                Write-Error "Failed to expand the archive $OutFilePath."
-                $_
+                if ($attributes -and (($attributes -band $reparsePoint) -or
+                        [bool]($attributes -band [System.IO.FileAttributes]::Directory) -ne $item.PSIsContainer)) {
+                    throw "The existing path '$targetPath' cannot be replaced by the extracted entry."
+                }
+                [pscustomobject]@{
+                    Source      = $item.FullName
+                    Destination = $targetPath
+                    IsDirectory = $item.PSIsContainer
+                }
             }
+
+            foreach ($target in $targets) {
+                if ($target.IsDirectory) {
+                    $null = [System.IO.Directory]::CreateDirectory($target.Destination)
+                } else {
+                    $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($target.Destination))
+                    Write-PortableFile -Source $target.Source -Destination $target.Destination
+                }
+            }
+        } else {
+            [System.IO.Directory]::Move($stagingPath, $pwshPath)
         }
+    } catch {
+        Write-PortableError "Could not extract PowerShell to '$pwshPath'. $_"
+        return
+    } finally {
+        if ([System.IO.Directory]::Exists($stagingPath)) {
+            Remove-Item -LiteralPath $stagingPath -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 
-    } # end if Extract
-    #endregion Extract PowerShell
-
-} # end function Get-PowerShellPortable
+    Write-Information "PowerShell has been extracted to $pwshPath."
+    if ($platform -eq 'Windows') {
+        Write-Information "Run '$(Join-Path -Path $pwshPath -ChildPath 'pwsh.exe')' to launch it without installing PowerShell."
+    }
+}
