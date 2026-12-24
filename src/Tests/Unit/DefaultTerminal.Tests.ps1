@@ -87,10 +87,23 @@ Describe 'Default terminal preference' {
         $fakeKey.Values.Other | Should -Be 'keep'
     }
 
-    It 'does not report success when opening the key fails' {
-        Mock Open-TerminalStartupKey { throw 'Access denied' }
-        { Set-DefaultTerminal } | Should -Throw '*Access denied*'
-        Should -Invoke Write-Information -Times 0 -Exactly
+    It 'stops on a .NET error opening the key under the default error preference' {
+        # An enclosing try/catch (including Should -Throw) changes how PowerShell handles method errors.
+        $probe = Join-Path $TestDrive 'OpenFailure.ps1'
+        @'
+param($ModuleRoot)
+$ErrorActionPreference = 'Continue'
+. "$ModuleRoot/Private/Invoke-WindowsTerminalDelegation.ps1"
+. "$ModuleRoot/Public/Set-DefaultTerminal.ps1"
+function Write-PSPreworkoutTelemetry {}
+function Get-PSPreworkoutPlatform { 'Windows' }
+function Open-TerminalStartupKey { [int]::Parse('simulated-open-failure') }
+Set-DefaultTerminal
+'@ | Set-Content -LiteralPath $probe
+        $result = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File $probe $root 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        $result | Out-String | Should -Match 'simulated-open-failure'
+        $result | Out-String | Should -Not -Match 'preference saved'
     }
 
     It 'checks both value kinds before changing either one' {

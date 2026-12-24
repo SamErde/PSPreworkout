@@ -24,8 +24,9 @@ function Invoke-WindowsTerminalDelegation {
     # Another invocation could otherwise roll back an identical, successful update.
     $key = $null
     $created = $false
-    $mutex = [Threading.Mutex]::new($true, 'Local\PSPreworkout.DefaultTerminal', [ref]$created)
+    $mutex = $null
     try {
+        $mutex = [Threading.Mutex]::new($true, 'Local\PSPreworkout.DefaultTerminal', [ref]$created)
         if (-not $created) {
             throw 'Another default terminal update is in progress. Try again later.'
         }
@@ -66,9 +67,12 @@ function Invoke-WindowsTerminalDelegation {
             }
             throw $failure
         }
+    } catch {
+        # Propagate .NET method errors to the caller even under ErrorActionPreference Continue.
+        throw
     } finally {
         if ($key) { $key.Dispose() }
         if ($created) { $mutex.ReleaseMutex() }
-        $mutex.Dispose()
+        if ($mutex) { $mutex.Dispose() }
     }
 }
