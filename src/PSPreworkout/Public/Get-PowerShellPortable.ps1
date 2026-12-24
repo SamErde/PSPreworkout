@@ -77,8 +77,8 @@ function Get-PowerShellPortable {
     $platform = Get-PSPreworkoutPlatform
     switch ($platform) {
         'Windows' { $platformName = 'win'; $extension = 'zip' }
-        'Linux'   { $platformName = 'linux'; $extension = 'tar.gz' }
-        'macOS'   { $platformName = 'osx'; $extension = 'tar.gz' }
+        'Linux' { $platformName = 'linux'; $extension = 'tar.gz' }
+        'macOS' { $platformName = 'osx'; $extension = 'tar.gz' }
         default {
             Write-PortableError 'The current operating system is not supported by Get-PowerShellPortable.'
             return
@@ -200,7 +200,7 @@ function Get-PowerShellPortable {
                     $null
                 }
                 if ($attributes -and (($attributes -band $reparsePoint) -or
-                    [bool]($attributes -band [System.IO.FileAttributes]::Directory) -ne $item.PSIsContainer)) {
+                        [bool]($attributes -band [System.IO.FileAttributes]::Directory) -ne $item.PSIsContainer)) {
                     throw "The existing path '$targetPath' cannot be replaced by the extracted entry."
                 }
                 [pscustomobject]@{
