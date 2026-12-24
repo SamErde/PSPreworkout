@@ -38,3 +38,12 @@ user ID is zero on macOS or Linux. Permission to request higher privileges alone
 **Empty property**
 In `Show-WithoutEmptyProperty`, a property whose value evaluates to false in PowerShell.
 This includes zero, `$false` and `$null`.
+
+**Selected installation**
+The newest copy of a module in the current user's scope, or the newest
+copy shared by all users when there is no user copy.
+
+**Available update**
+A later version from the **selected installation**’s repository.
+A stable installation qualifies only for stable releases. A prerelease installation also qualifies
+for newer prereleases and the stable release of the same version.

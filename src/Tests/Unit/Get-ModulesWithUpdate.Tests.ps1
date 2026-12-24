@@ -2,6 +2,8 @@ BeforeAll {
     # Protect direct Invoke-Pester runs before importing or invoking module commands.
     $env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'
 
+    Import-Module PowerShellGet -ErrorAction Stop
+
     # Import the module under test
     $ModuleRoot = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
     $ModulePath = Join-Path -Path $ModuleRoot -ChildPath 'PSPreworkout'
@@ -16,6 +18,7 @@ BeforeAll {
                 Version = [version]'1.0.0'
                 Type = 'Module'
                 Repository = 'PSGallery'
+                RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2'
                 Description = 'Test module description'
                 Author = 'Test Author'
                 CompanyName = 'Test Company'
@@ -31,6 +34,7 @@ BeforeAll {
                 Version = [version]'2.0.0'
                 Type = 'Module'
                 Repository = 'PSGallery'
+                RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2'
                 Description = 'Prerelease test module'
                 Author = 'Test Author'
                 CompanyName = 'Test Company'
@@ -46,6 +50,7 @@ BeforeAll {
                 Version = [version]'1.2.3'
                 Type = 'Module'
                 Repository = 'PSGallery'
+                RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2'
                 Description = 'Module with 3-part version'
                 Author = 'Test Author'
                 CompanyName = 'Test Company'
@@ -61,6 +66,7 @@ BeforeAll {
                 Version = [version]'1.2.3.4'
                 Type = 'Module'
                 Repository = 'PSGallery'
+                RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2'
                 Description = 'Module with 4-part version'
                 Author = 'Test Author'
                 CompanyName = 'Test Company'
@@ -143,16 +149,22 @@ BeforeAll {
         }
     }
 
-    Mock -ModuleName PSPreworkout -CommandName Get-Command {
-        return [PSCustomObject]@{ Name = 'Get-InstalledPSResource' }
+    # Keep the provider tests offline. Gallery transport has separate feed fixtures.
+    Mock -ModuleName PSPreworkout Get-PSResourceRepository {
+        [PSCustomObject]@{ Name = 'PSGallery'; Uri = 'https://www.powershellgallery.com/api/v2' }
+        foreach ($repo in 'TestRepo', 'UserRepo', 'MachineRepo', 'First', 'Second', 'Stable') {
+            [PSCustomObject]@{ Name = $repo; Uri = "https://example.test/$repo" }
+        }
     }
 
-    Mock -ModuleName PSPreworkout -CommandName Get-Module {
-        return [PSCustomObject]@{ Name = 'Microsoft.PowerShell.PSResourceGet' }
-    }
+    Mock -ModuleName PSPreworkout Test-PSPreworkoutCommand { $true }
 }
 
 Describe 'Get-ModulesWithUpdate' {
+    BeforeAll {
+        Mock -ModuleName PSPreworkout Get-GalleryModuleVersion { @{} }
+    }
+
     Context 'Basic Functionality' {
         It 'Should return modules with updates available' {
             $Result = Get-ModulesWithUpdate -Name 'TestModule'
@@ -227,6 +239,7 @@ Describe 'Get-ModulesWithUpdate' {
                     Version = [version]'1.0'  # This creates Build=-1, Revision=-1
                     Type = 'Module'
                     Repository = 'PSGallery'
+                    RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2'
                     Description = 'Test module'
                     Author = 'Test'
                     CompanyName = 'Test'
@@ -271,6 +284,7 @@ Describe 'Get-ModulesWithUpdate' {
                     Version = [version]'1.0.0'
                     Type = 'Module'
                     Repository = 'PSGallery'
+                    RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2'
                     Description = 'Test module'
                     Author = 'Test'
                     CompanyName = 'Test'
@@ -316,7 +330,7 @@ Describe 'Get-ModulesWithUpdate' {
             @{ From = $null; To = 'beta2'; Updates = 0 }
         ) {
             Mock -ModuleName PSPreworkout Get-InstalledPSResource {
-                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0'; IsPrerelease = $true; Prerelease = $From }
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Repository = 'TestRepo'; RepositorySourceLocation = 'https://example.test/TestRepo'; Version = [version]'1.0.0'; IsPrerelease = $true; Prerelease = $From }
             }
             Mock -ModuleName PSPreworkout Find-PSResource {
                 [PSCustomObject]@{ Name = 'Package'; Version = [version]'1.0.0'; IsPrerelease = $true; Prerelease = $To }
@@ -346,7 +360,7 @@ Describe 'Get-ModulesWithUpdate' {
             @{ From = '1.9.0'; To = '1.10.0'; Preview = $false; Updates = 1 }
         ) {
             Mock -ModuleName PSPreworkout Get-InstalledPSResource {
-                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = $From }
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Repository = 'TestRepo'; RepositorySourceLocation = 'https://example.test/TestRepo'; Version = $From }
             }
             Mock -ModuleName PSPreworkout Find-PSResource { [PSCustomObject]@{ Name = 'Package'; Version = $To } }
 
@@ -366,7 +380,7 @@ Describe 'Get-ModulesWithUpdate' {
             @{ To = '1.0.1-alpha' }
         ) {
             Mock -ModuleName PSPreworkout Get-InstalledPSResource {
-                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0'; IsPrerelease = $true }
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Repository = 'TestRepo'; RepositorySourceLocation = 'https://example.test/TestRepo'; Version = [version]'1.0.0'; IsPrerelease = $true }
             }
             Mock -ModuleName PSPreworkout Find-PSResource { [PSCustomObject]@{ Name = 'Package'; Version = $To } }
 
@@ -382,8 +396,8 @@ Describe 'Get-ModulesWithUpdate' {
             @{ First = $null; Second = 'beta.2'; Winner = 'First'; Updates = 0 }
         ) {
             Mock -ModuleName PSPreworkout Get-InstalledPSResource {
-                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0'; IsPrerelease = $true; Prerelease = $First; Repository = 'First' }
-                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0.0'; IsPrerelease = $true; Prerelease = $Second; Repository = 'Second' }
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0'; IsPrerelease = $true; Prerelease = $First; Repository = 'First'; RepositorySourceLocation = 'https://example.test/First' }
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0.0'; IsPrerelease = $true; Prerelease = $Second; Repository = 'Second'; RepositorySourceLocation = 'https://example.test/Second' }
             }
             Mock -ModuleName PSPreworkout Find-PSResource { [PSCustomObject]@{ Name = 'Package'; Version = '1.0.0-beta.11' } }
 
@@ -393,8 +407,8 @@ Describe 'Get-ModulesWithUpdate' {
 
         It 'prefers an installed stable release over a flag-only prerelease with the same numeric version' {
             Mock -ModuleName PSPreworkout Get-InstalledPSResource {
-                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0.0'; IsPrerelease = $true }
-                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0'; Repository = 'Stable' }
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Repository = 'TestRepo'; RepositorySourceLocation = 'https://example.test/TestRepo'; Version = [version]'1.0.0.0'; IsPrerelease = $true }
+                [PSCustomObject]@{ Name = 'Package'; Type = 'Module'; Version = [version]'1.0.0'; Repository = 'Stable'; RepositorySourceLocation = 'https://example.test/Stable' }
             }
             Mock -ModuleName PSPreworkout Find-PSResource { [PSCustomObject]@{ Name = 'Package'; Version = '1.0.0' } }
 
@@ -454,6 +468,7 @@ Describe 'Get-ModulesWithUpdate' {
                     Version = [version]'1.0.0'
                     Type = 'Module'
                     Repository = 'PSGallery'
+                    RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2'
                     Description = 'Test module'
                     Author = 'Test'
                     CompanyName = 'Test'
@@ -477,6 +492,7 @@ Describe 'Get-ModulesWithUpdate' {
                     Version = 'invalid-version'  # This will cause parsing issues
                     Type = 'Module'
                     Repository = 'PSGallery'
+                    RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2'
                     Description = 'Test module'
                     Author = 'Test'
                     CompanyName = 'Test'
@@ -562,12 +578,13 @@ Describe 'Get-ModulesWithUpdate' {
                                 Version = [version]$Version
                                 Type = 'Module'
                                 Repository = 'UserRepo'
+                                RepositorySourceLocation = 'https://example.test/UserRepo'
                                 IsPrerelease = $false
                             }
                         }
                     }
                     if ($Scope -ne 'CurrentUser') {
-                        [PSCustomObject]@{ Name = 'DUAL'; Version = [version]'3.0.0'; Type = 'Module'; Repository = 'MachineRepo' }
+                        [PSCustomObject]@{ Name = 'DUAL'; Version = [version]'3.0.0'; Type = 'Module'; Repository = 'MachineRepo'; RepositorySourceLocation = 'https://example.test/MachineRepo' }
                     }
                 }
                 if ($Name -contains 'Values' -or $Name -contains 'V*') {
@@ -580,6 +597,7 @@ Describe 'Get-ModulesWithUpdate' {
                                 Version = [version]$Version
                                 Type = 'Module'
                                 Repository = 'MachineRepo'
+                                RepositorySourceLocation = 'https://example.test/MachineRepo'
                                 IsPrerelease = $false
                             }
                         }
@@ -646,6 +664,301 @@ Describe 'Get-ModulesWithUpdate' {
             { Get-ModulesWithUpdate -Name Dual } | Should -Throw '*Access denied*'
             Should -Invoke Get-InstalledPSResource -ModuleName PSPreworkout -Exactly 0 -ParameterFilter { $Scope -eq 'AllUsers' }
             Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 0
+        }
+    }
+}
+
+Describe 'Module update providers and repositories' {
+    BeforeEach {
+        Mock -ModuleName PSPreworkout Get-PSResourceRepository {
+            [PSCustomObject]@{ Name = 'PSGallery'; Uri = 'https://www.powershellgallery.com/api/v2/' }
+            [PSCustomObject]@{ Name = 'Private'; Uri = 'https://example.test/private' }
+        }
+        Mock -ModuleName PSPreworkout Invoke-WebRequest {
+            # Include a script, an unrelated package and a preview newer than the stable release.
+            [PSCustomObject]@{ Content = @'
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:d="urn:data" xmlns:m="urn:metadata">
+<entry><m:properties><d:Id>TestModule</d:Id><d:Version>3.0.0-preview</d:Version><d:Tags>PSModule</d:Tags>
+<d:IsLatestVersion m:type="Edm.Boolean">false</d:IsLatestVersion><d:IsAbsoluteLatestVersion>true</d:IsAbsoluteLatestVersion></m:properties></entry>
+<entry><m:properties><d:Id>TESTMODULE</d:Id><d:Version>1.10.0</d:Version><d:Tags>demo PSModule other</d:Tags>
+<d:IsLatestVersion m:type="Edm.Boolean">true</d:IsLatestVersion></m:properties></entry>
+<entry><m:properties><d:Id>TestModule</d:Id><d:Version>9.1.0</d:Version><d:Tags>PSScript</d:Tags>
+<d:IsLatestVersion>true</d:IsLatestVersion></m:properties></entry>
+<entry><m:properties><d:Id>Extra</d:Id><d:Version>9.0.0</d:Version><d:Tags>PSModule</d:Tags>
+<d:IsLatestVersion>true</d:IsLatestVersion></m:properties></entry>
+<entry><m:properties><d:Id>PreReleaseModule</d:Id><d:Version>2.0.0-beta2</d:Version><d:Tags>PSModule</d:Tags>
+<d:IsAbsoluteLatestVersion m:type="Edm.Boolean">true</d:IsAbsoluteLatestVersion></m:properties></entry>
+</feed>
+'@ }
+        }
+    }
+
+    It 'batches exact public names, keeps the correct channel and renders both labels' {
+        $result = Get-ModulesWithUpdate -Name TestModule, PreReleaseModule
+        $result.Name | Should -Be @('PreReleaseModule', 'TestModule')
+        $result.OnlineFullVersion | Should -Be @('2.0.0-beta2', '1.10.0')
+        $result[0].OnlineVersion | Should -BeOfType [version]
+        $result[0].Provider | Should -Be PSResourceGet
+        $result[0].Scope | Should -Be CurrentUser
+        $result[0].IsOnlinePrerelease | Should -BeTrue
+        $result | Out-String -Width 180 | Should -Match '2.0.0-beta1\s+2.0.0-beta2'
+        Should -Invoke Invoke-WebRequest -ModuleName PSPreworkout -Exactly 1 -ParameterFilter {
+            $Uri -match 'TestModule' -and $Uri -match 'PreReleaseModule' -and $MaximumRedirection -eq 0
+        }
+        Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 0
+    }
+
+    It 'splits a large Gallery request without losing the last module' {
+        Mock -ModuleName PSPreworkout Get-InstalledPSResource {
+            foreach ($i in 1..11) {
+                [PSCustomObject]@{ Name = "Item$i"; Version = '1.0'; Type = 'Module'; Repository = 'PSGallery'; RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2' }
+            }
+        }
+        Mock -ModuleName PSPreworkout Invoke-WebRequest {
+            $entries = foreach ($match in [regex]::Matches([uri]::UnescapeDataString($Uri), "Id eq '(Item[0-9]+)'")) {
+                "<entry><properties><Id>$($match.Groups[1].Value)</Id><Version>2.0</Version><Tags>PSModule</Tags><IsLatestVersion>true</IsLatestVersion></properties></entry>"
+            }
+            [PSCustomObject]@{ Content = "<feed>$entries</feed>" }
+        }
+        @(Get-ModulesWithUpdate).Count | Should -Be 11
+        Should -Invoke Invoke-WebRequest -ModuleName PSPreworkout -Exactly 2
+        Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 0
+    }
+
+    It 'retries only names missing from the batch in their original repository' {
+        Mock -ModuleName PSPreworkout Find-PSResource {
+            [PSCustomObject]@{ Name = 'ThreePartVersion'; Version = [version]'2.0' }
+        }
+        $result = Get-ModulesWithUpdate -Name TestModule, ThreePartVersion
+        $result.Name | Should -Be @('TestModule', 'ThreePartVersion')
+        Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 1
+        Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 1 -ParameterFilter {
+            $Name -eq 'ThreePartVersion' -and $Repository -eq 'PSGallery'
+        }
+    }
+
+    It 'falls back on the same source for a failed request or malformed response' -ForEach @('timeout', 'invalid') {
+        $failure = $_
+        Mock -ModuleName PSPreworkout Invoke-WebRequest {
+            if ($failure -eq 'timeout') { throw 'Timed out' }
+            [PSCustomObject]@{ Content = '<feed>' }
+        }
+        (Get-ModulesWithUpdate PreReleaseModule).Name | Should -Be PreReleaseModule
+        Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 1 -ParameterFilter {
+            $Repository -eq 'PSGallery' -and $Prerelease
+        }
+    }
+
+    It 'does not send unverified names to public or native lookups' {
+        Mock -ModuleName PSPreworkout Get-InstalledPSResource {
+            [PSCustomObject]@{ Name = 'NameOnly'; Type = 'Module'; Repository = 'PSGallery'; Version = '1.0' }
+            foreach ($source in 'Unknown', 'Missing', 'PSGallery', '*', '') {
+                [PSCustomObject]@{
+                    Name = "Internal$source"
+                    Type = 'Module'
+                    Repository = $source
+                    RepositorySourceLocation = 'https://example.test/old'
+                    Version = '1.0'
+                }
+            }
+        }
+        Get-ModulesWithUpdate -WarningVariable warnings -WarningAction SilentlyContinue | Should -BeNullOrEmpty
+        $warnings.Count | Should -Be 6
+        Should -Invoke Invoke-WebRequest -ModuleName PSPreworkout -Exactly 0
+        Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 0
+    }
+
+    It 'checks the registration again before a provider retry' {
+        Mock -ModuleName PSPreworkout Get-PSResourceRepository {
+            [PSCustomObject]@{ Name = 'PSGallery'; Uri = 'https://example.test/changed' }
+        } -ParameterFilter { $Name -eq 'PSGallery' }
+        Get-ModulesWithUpdate ThreePartVersion -WarningVariable warnings -WarningAction SilentlyContinue | Should -BeNullOrEmpty
+        $warnings -join ' ' | Should -Match 'registration changed'
+        Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 0
+    }
+
+    It 'keeps private failures private and selects the greatest eligible match for other modules' {
+        Mock -ModuleName PSPreworkout Get-InstalledPSResource {
+            foreach ($id in 'A', 'B') {
+                [PSCustomObject]@{ Name = $id; Version = '1.0'; Type = 'Module'; Repository = 'Private'; RepositorySourceLocation = 'https://example.test/private' }
+            }
+        }
+        Mock -ModuleName PSPreworkout Find-PSResource {
+            if ($Name -eq 'A') { throw 'unavailable' }
+            foreach ($version in '1.10', '1.9', '2.0-rc') {
+                [PSCustomObject]@{ Name = 'B'; Version = $version; Repository = 'Private' }
+            }
+            [PSCustomObject]@{ Name = 'C'; Version = '8.0' }
+            [PSCustomObject]@{ Name = 'B'; Version = '9.0'; Repository = 'Other' }
+            [PSCustomObject]@{ Name = 'B'; Version = '8.0'; RepositorySourceLocation = 'https://example.test/changed' }
+        }
+        $result = Get-ModulesWithUpdate -WarningAction SilentlyContinue -WarningVariable warnings
+        $result.Name | Should -Be B
+        $result.OnlineFullVersion | Should -Be '1.10'
+        $warnings -join ' ' | Should -Match 'unavailable'
+        Should -Invoke Invoke-WebRequest -ModuleName PSPreworkout -Exactly 0
+        Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 2 -ParameterFilter { $Repository -eq 'Private' }
+        Should -Invoke Find-PSResource -ModuleName PSPreworkout -Exactly 0 -ParameterFilter { -not $Repository }
+    }
+
+    It 'shows one optional help tip for a pipeline with updates and none for a current module' {
+        $result = 'TestModule', 'TestModule' | Get-ModulesWithUpdate -PassThru -InformationVariable messages
+        $result.Count | Should -Be 2
+        @($messages -match 'Update-Help').Count | Should -Be 1
+        Get-ModulesWithUpdate FourPartVersion -PassThru -InformationVariable messages | Should -BeNullOrEmpty
+        $messages -join ' ' | Should -Not -Match 'Update-Help'
+    }
+
+    Context 'PowerShellGet' {
+        BeforeEach {
+            Mock -ModuleName PSPreworkout Get-PSRepository {
+                [PSCustomObject]@{ Name = 'PSGallery'; SourceLocation = 'https://www.powershellgallery.com/api/v2' }
+                [PSCustomObject]@{ Name = 'Private'; SourceLocation = 'https://example.test/private' }
+            }
+            Mock -ModuleName PSPreworkout Get-PackageProvider { [PSCustomObject]@{ Version = [version]'3.0.0.1' } }
+            Mock -ModuleName PSPreworkout Get-PowerShellGetInventory {
+                [PSCustomObject]@{ Name = 'TestModule'; Repository = 'PSGallery'; RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2'; Version = '1.0.0'; Scope = 'CurrentUser' }
+                [PSCustomObject]@{ Name = 'Tool'; Repository = 'PSGallery'; RepositorySourceLocation = 'https://www.powershellgallery.com/api/v2'; Version = '3.0'; Scope = 'AllUsers' }
+                [PSCustomObject]@{ Name = 'Tool'; Repository = 'Private'; RepositorySourceLocation = 'https://example.test/private'; Version = '1.0-beta.10'; Scope = 'CurrentUser' }
+                [PSCustomObject]@{ Name = 'Tool'; Repository = 'Private'; RepositorySourceLocation = 'https://example.test/private'; Version = '1.0-beta.2'; Scope = 'CurrentUser' }
+            }
+            Mock -ModuleName PSPreworkout Find-Module {
+                [PSCustomObject]@{ Name = 'Tool'; Repository = 'Private'; Version = '1.0-beta.11' }
+            }
+        }
+
+        It 'uses the same object contract and Gallery query for either provider' {
+            $modern = Get-ModulesWithUpdate TestModule -Provider PSResourceGet
+            $legacy = Get-ModulesWithUpdate TestModule -Provider PowerShellGet
+            $legacy.PSTypeNames[0] | Should -Be 'PSPreworkout.ModuleInfo'
+            $legacy.PSObject.Properties.Name | Should -Be $modern.PSObject.Properties.Name
+            $legacy.Version | Should -BeOfType [version]
+            $legacy.OnlineVersion | Should -Be $modern.OnlineVersion
+            $legacy.Provider | Should -Be PowerShellGet
+            Should -Invoke Find-Module -ModuleName PSPreworkout -Exactly 0
+        }
+
+        It 'falls back automatically, reads inventory once and checks the selected user prerelease' {
+            Mock -ModuleName PSPreworkout Test-PSPreworkoutCommand { $Name -ne 'Get-InstalledPSResource' }
+            $result = 'To*', 'TestModule' | Get-ModulesWithUpdate
+            $result.Name | Should -Be @('Tool', 'TestModule')
+            $result[0].Scope | Should -Be CurrentUser
+            $result[0].FullVersion | Should -Be '1.0-beta.10'
+            $result[0].OnlineFullVersion | Should -Be '1.0-beta.11'
+            Should -Invoke Get-PowerShellGetInventory -ModuleName PSPreworkout -Exactly 1
+            Should -Invoke Find-Module -ModuleName PSPreworkout -Exactly 1 -ParameterFilter {
+                $Repository -eq 'Private' -and $AllowPrerelease -and $Name -eq 'Tool'
+            }
+            Should -Invoke Get-InstalledPSResource -ModuleName PSPreworkout -Exactly 0
+        }
+
+        It 'does not bootstrap a missing or obsolete NuGet provider' {
+            Mock -ModuleName PSPreworkout Get-PackageProvider { [PSCustomObject]@{ Version = [version]'2.8.5.200' } }
+            Get-ModulesWithUpdate Tool -Provider PowerShellGet -WarningVariable warnings -WarningAction SilentlyContinue |
+                Should -BeNullOrEmpty
+            $warnings -join ' ' | Should -Match 'NuGet'
+            Should -Invoke Find-Module -ModuleName PSPreworkout -Exactly 0
+        }
+
+        It 'restores the process TLS setting when PowerShellGet terminates early' {
+            $original = [Net.ServicePointManager]::SecurityProtocol
+            try {
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::SystemDefault
+                Mock -ModuleName PSPreworkout Find-Module {
+                    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                    throw 'lookup failed'
+                }
+                Get-ModulesWithUpdate Tool -Provider PowerShellGet -WarningAction SilentlyContinue -WarningVariable warnings |
+                    Should -BeNullOrEmpty
+                $warnings -join ' ' | Should -Match 'lookup failed'
+                [Net.ServicePointManager]::SecurityProtocol | Should -Be ([Net.SecurityProtocolType]::SystemDefault)
+            } finally {
+                [Net.ServicePointManager]::SecurityProtocol = $original
+            }
+        }
+
+        It 'reports a missing manager without attempting installation' {
+            Mock -ModuleName PSPreworkout Test-PSPreworkoutCommand { $false }
+            { Get-ModulesWithUpdate } | Should -Throw '*No usable package manager*'
+        }
+    }
+}
+
+Describe 'PowerShellGet installation metadata' {
+    It 'matches a saved file URI only to an unambiguous registered path' {
+        InModuleScope PSPreworkout {
+            $path = Join-Path ([IO.Path]::GetTempPath()) 'Local Feed'
+            $source = [uri]::new($path).ToString()
+            Mock Get-Package {
+                [PSCustomObject]@{ Name = 'Example'; Version = '1.0'; Source = $source; Metadata = @{} }
+            }
+            $registrations = @{ Renamed = Get-ModuleSourceLocation $path }
+            $item = Get-PowerShellGetInventory -Repositories $registrations
+            $item.Repository | Should -Be Renamed
+            $item.RepositorySourceLocation | Should -Be $path
+            $item.Scope | Should -Be Unknown
+            $registrations.Other = $path
+            (Get-PowerShellGetInventory -Repositories $registrations).Repository | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'keeps percent escapes in literal paths and recovers a missing local installation directory' {
+        InModuleScope PSPreworkout {
+            $feedPath = Join-Path ([IO.Path]::GetTempPath()) 'Local%41'
+            $other = Join-Path ([IO.Path]::GetTempPath()) 'LocalA'
+            (Get-ModuleSourceLocation $feedPath) | Should -Not -Be (Get-ModuleSourceLocation $other)
+            Mock Get-Package {
+                [PSCustomObject]@{ Name = 'Demo'; Version = '1.0.0-beta'; Source = $feedPath; Metadata = @{} }
+            }
+            $root = [IO.Path]::GetPathRoot($feedPath)
+            (Get-ModuleSourceLocation $root) | Should -Be $root
+            Mock Test-Path { $true }
+            Mock Import-Clixml {
+                $machine = if ($PSVersionTable.PSEdition -eq 'Desktop' -or $IsWindows) { $env:ProgramFiles } else { '/usr/local/share' }
+                $label = if (([string]$LiteralPath).StartsWith($machine)) { 'rc' } else { 'beta' }
+                [PSCustomObject]@{ Name = 'Demo'; Version = "1.0.0-$label"; RepositorySourceLocation = $feedPath }
+            }
+            $item = Get-PowerShellGetInventory -Repositories @{ Other = $other }
+            $item.Repository | Should -BeNullOrEmpty
+            $item.Scope | Should -Be CurrentUser
+            $item.InstalledLocation | Should -BeLike '*Demo*1.0.0'
+            Mock Import-Clixml {
+                [PSCustomObject]@{ Name = 'Demo'; Version = '1.0.0-beta'; RepositorySourceLocation = $other }
+            }
+            (Get-PowerShellGetInventory -Repositories @{ Other = $other }).Scope | Should -Be Unknown
+        }
+    }
+
+    It 'maps standard roots and leaves similar directory names unclassified' {
+        InModuleScope PSPreworkout {
+            # Get-Package adds -Type dynamically for the PowerShellGet provider.
+            Mock Get-Package {
+                if ($ProviderName -ne 'PowerShellGet' -or $Type -ne 'Module' -or -not $AllVersions) {
+                    throw 'Expected all versions from the PowerShellGet module provider.'
+                }
+                if ($PSVersionTable.PSEdition -eq 'Desktop' -or $IsWindows) {
+                    $product = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'WindowsPowerShell' } else { 'PowerShell' }
+                    $user = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "$product\Modules"
+                    $shared = Join-Path $env:ProgramFiles "$product\Modules"
+                } else {
+                    $user = [System.Management.Automation.Platform]::SelectProductNameForDirectory('USER_MODULES')
+                    $shared = '/usr/local/share/powershell/Modules'
+                }
+                foreach ($path in $user, (Join-Path $shared 'Example'), "$user-old") {
+                    [PSCustomObject]@{
+                        Name = 'Example'
+                        Version = '1.0.0-beta'
+                        Source = 'https://example.test/source'
+                        Entities = @([PSCustomObject]@{ Role = 'author'; Name = 'Test Author' })
+                        Metadata = @{ SourceName = @('Private'); InstalledLocation = @($path) }
+                    }
+                }
+            }
+            $items = @(Get-PowerShellGetInventory)
+            $items.Scope | Should -Be @('CurrentUser', 'AllUsers', 'Unknown')
+            $items[0].Repository | Should -BeOfType [string]
+            $items[0].Repository | Should -Be Private
+            $items[0].Author | Should -Be 'Test Author'
         }
     }
 }
