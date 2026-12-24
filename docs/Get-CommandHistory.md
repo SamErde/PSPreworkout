@@ -37,11 +37,9 @@ This cmdlet has the following aliases:
 
 ## DESCRIPTION
 
-This function filters the output of Get-History to exclude a list of ignored commands and any commands that are
-less than 4 characters long.
-It can also be used to find all commands that match a given pattern.
-It is useful
-for quickly finding things from your history that you want to document or re-invoke.
+This function searches the current PowerShell session history from `Get-History`. By default, it includes
+completed entries and applies the default exclusions. It returns one entry per command line, ordered by
+history ID.
 
 ## EXAMPLES
 
@@ -51,7 +49,7 @@ for quickly finding things from your history that you want to document or re-inv
 Get-CommandHistory -Filter 'Disk'
 ```
 
-This will return all commands from your history that contain the word 'Disk'.
+Find completed commands containing 'Disk' that pass the default exclusions.
 
 ### EXAMPLE 2
 
@@ -59,8 +57,7 @@ This will return all commands from your history that contain the word 'Disk'.
 Get-CommandHistory -Exclude 'Get-Service', 'Get-Process'
 ```
 
-This will return all commands from your history that do not contain the words 'Get-Service' or 'Get-Process'
-(while also still filtering out the default ignore list).
+Omit completed commands containing 'Get-Service' or 'Get-Process' in addition to the default exclusions.
 
 ### EXAMPLE 3
 
@@ -68,13 +65,14 @@ This will return all commands from your history that do not contain the words 'G
 Get-CommandHistory -All
 ```
 
-This will return all commands from your history without any filtering.
+List the unique command lines in the current session history, including entries of any execution status.
 
 ## PARAMETERS
 
 ### -All
 
-Show all command history without filtering anything out.
+Include entries of any execution status and bypass the default exclusions, `-Exclude`, and `-Filter`.
+Results are still deduplicated by command line and ordered by history ID.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -95,10 +93,9 @@ HelpMessage: ''
 
 ### -Exclude
 
-A string or array of strings to exclude.
-Commands that have these words in them will be excluded from the
-history output.
-The default ignored commands are: Get-History, Invoke-CommandHistory, Get-CommandHistory, clear.
+One or more regular expression patterns to exclude. The default alternatives match `Get-History`,
+`Invoke-CommandHistory`, `Get-CommandHistory`, and `clear` anywhere in the command line. The supplied patterns
+are joined to the default alternatives with `|` and matched case-insensitively against the full command line.
 
 ```yaml
 Type: System.String[]
@@ -119,10 +116,9 @@ HelpMessage: ''
 
 ### -Filter
 
-A string or regex pattern to find in the command history.
-Commands that contain this pattern will be returned.
-
-The Filter is passed to the -match operator, so it can be a simple string or a more complex regex pattern.
+One or more regular expression patterns to include. Whitespace-only patterns are ignored, and the remaining
+patterns are joined with `|`. The combined expression is trimmed and matched case-insensitively against the
+full command line. The other filters also apply.
 
 ```yaml
 Type: System.String[]
