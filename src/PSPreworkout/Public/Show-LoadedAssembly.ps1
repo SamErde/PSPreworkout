@@ -1,32 +1,36 @@
 function Show-LoadedAssembly {
     <#
     .SYNOPSIS
-    Show all assemblies loaded in PowerShell.
+    Show loaded PowerShell assemblies that have a file location.
 
     .DESCRIPTION
-    Show all assemblies loaded in PowerShell.
+    Returns one summary for each assembly from Get-LoadedAssembly, in the same order.
+    Each summary includes the assembly name, version, location, global assembly cache
+    status and trust status.
 
     .PARAMETER GridView
-    Show the results in a grid view.
+    Also display the summaries in a grid. PowerShell 7 prefers Out-ConsoleGridView
+    and falls back to Out-GridView on Windows. Windows PowerShell 5.1 uses Out-GridView.
+    If the grid is unavailable or fails, the command warns and still returns the summaries.
+    Selecting rows in the grid does not filter the pipeline output.
 
     .EXAMPLE
     Show-LoadedAssembly
 
-    Shows a simple list of all loaded assemblies.
+    Returns one summary per loaded assembly that has a file location.
 
     .EXAMPLE
     Show-LoadedAssembly -GridView
 
-    Shows a list of all loaded assemblies in a grid view.
+    Displays the summaries in a grid when available and returns every summary once.
 
+    .OUTPUTS
+    System.Management.Automation.PSCustomObject
     #>
     [CmdletBinding(HelpUri = 'https://day3bits.com/PSPreworkout/Show-LoadedAssembly')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseConsistentIndentation', '', Justification = 'But this is better.')]
-    # [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification = 'There is a lot of them.')]
     [Alias('Show-LoadedAssemblies')]
-    [OutputType([Object])]
+    [OutputType([System.Management.Automation.PSCustomObject])]
     param (
-        # Show a grid view of the loaded assemblies
         [Parameter()]
         [switch]
         $GridView
@@ -35,30 +39,43 @@ function Show-LoadedAssembly {
     # Send non-identifying usage statistics to PostHog.
     Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
 
-    $LoadedAssemblies = Get-LoadedAssembly | Select-Object -Property FullName, Location, GlobalAssemblyCache, IsFullyTrusted |
-        ForEach-Object {
-            # Create a custom object to split out the details of each assembly
-            $NameSplit = $_.FullName.Split(',').Trim()
-            [PSCustomObject]@{
-                Name                = [string]$NameSplit[0]
-                Version             = [version]($NameSplit[1].Replace('Version=', ''))
-                Location            = [string]$_.Location
-                GlobalAssemblyCache = [bool]$_.GlobalAssemblyCache
-                IsFullyTrusted      = [bool]$_.IsFullyTrusted
-            }
-        }
-
-    if ($PSBoundParameters.ContainsKey('GridView')) {
-
-        if ((Get-Command -Name Out-ConsoleGridView -ErrorAction SilentlyContinue) -and ($PSVersionTable.PSEdition -eq 'Core')) {
-            $LoadedAssemblies | Out-ConsoleGridView
-        } elseif ((Get-Command -Name Out-GridView -ErrorAction SilentlyContinue) -and ($PSVersionTable.PSEdition -eq 'Desktop')) {
-            $LoadedAssemblies | Out-GridView
-        } else {
-            Write-Output 'The Out-GridView and Out-ConsoleGridView cmdlets were not found. Please install the Microsoft.PowerShell.ConsoleGuiTools module or re-install the PowerShell ISE if using Windows PowerShell 5.1.'
-            $LoadedAssemblies | Format-Table -AutoSize
+    $rows = foreach ($assembly in Get-LoadedAssembly) {
+        $identity = $assembly.GetName()
+        [PSCustomObject]@{
+            Name                = $identity.Name
+            Version             = $identity.Version
+            Location            = $assembly.Location
+            GlobalAssemblyCache = $assembly.GlobalAssemblyCache
+            IsFullyTrusted      = $assembly.IsFullyTrusted
         }
     }
 
-    $LoadedAssemblies
+    if ($GridView -and $rows) {
+        $viewerNames = @(
+            if ($PSVersionTable.PSEdition -eq 'Core') { 'Out-ConsoleGridView' }
+            if ($PSVersionTable.PSEdition -eq 'Desktop' -or $IsWindows) { 'Out-GridView' }
+        )
+
+        $gridWarning = $null
+        try {
+            foreach ($name in $viewerNames) {
+                $viewer = Get-Command -Name $name -CommandType Cmdlet, Function -TotalCount 1 -ErrorAction Ignore
+                if ($viewer) { break }
+            }
+
+            if ($viewer) {
+                $null = $rows | & $viewer -ErrorAction Stop
+            } else {
+                $gridWarning = "No grid viewer is available. Looked for $($viewerNames -join ' and ')."
+            }
+        } catch {
+            $gridWarning = "Could not display the assembly grid. $($_.Exception.Message)"
+        }
+
+        if ($gridWarning) {
+            Write-Warning $gridWarning
+        }
+    }
+
+    $rows
 }
