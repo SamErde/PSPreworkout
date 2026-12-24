@@ -11,6 +11,10 @@ function Invoke-UnattendedPowerShell {
         [hashtable]$Parameters = @{}
     )
 
+    # A fresh runspace resolves names again and can find a same-named executable on PATH.
+    if ($Name -in 'Get-InstalledModule', 'Update-Module', 'Update-Script') {
+        $Name = "PowerShellGet\$Name"
+    }
     $pipeline = [powershell]::Create()
     try {
         $null = $pipeline.AddCommand($Name).AddParameters($Parameters)
@@ -23,7 +27,8 @@ function Invoke-UnattendedPowerShell {
                 Write-Warning $warning.Message
             }
         }
-        if ($pipeline.HadErrors) {
+        # HadErrors also includes lookup failures that a provider explicitly suppressed.
+        if ($pipeline.Streams.Error.Count) {
             throw $pipeline.Streams.Error[0]
         }
         $output

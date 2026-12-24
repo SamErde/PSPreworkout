@@ -35,6 +35,55 @@ Describe 'Update-AllTheThings compatibility helpers' {
             Test-PSPreworkoutCommand -Name 'Get-Command' | Should -BeTrue
         }
 
+        It 'avoids auto-importing PowerShellGet during unattended discovery' {
+            Mock Get-Command { throw "Unexpected exact lookup for $Name" }
+            Mock Get-Command { [PSCustomObject]@{ Name = 'Get-InstalledModule'; ModuleName = 'PowerShellGet' } } -ParameterFilter { $Name -eq 'Get-InstalledModule*' }
+            Mock Get-Command { [PSCustomObject]@{ Name = 'Update-Module'; ModuleName = 'PowerShellGet' } } -ParameterFilter { $Name -eq 'Update-Module*' }
+            Mock Get-Command { [PSCustomObject]@{ Name = 'Update-ScriptFileInfo'; ModuleName = 'PowerShellGet' } } -ParameterFilter { $Name -eq 'Update-Script*' }
+
+            Test-PSPreworkoutCommand -Name Get-InstalledModule -NonInteractive | Should -BeTrue
+            Test-PSPreworkoutCommand -Name Update-Module -NonInteractive | Should -BeTrue
+            Test-PSPreworkoutCommand -Name Update-Script -NonInteractive | Should -BeFalse
+            Should -Invoke Get-Command -Exactly 3 -ParameterFilter {
+                $CommandType -eq [System.Management.Automation.CommandTypes]'Function, Cmdlet'
+            }
+        }
+
+        It 'matches preview to execution when <FileName> shadows an unloaded provider' -ForEach @(
+            @{ FileName = 'Update-Script'; ToolType = 'Application' }
+            @{ FileName = 'Update-Script.exe'; ToolType = 'Application' }
+            @{ FileName = 'Update-Script.cmd'; ToolType = 'Application' }
+            @{ FileName = 'Update-Script.ps1'; ToolType = 'ExternalScript' }
+        ) {
+            Mock Get-Command { [PSCustomObject]@{ Name = $FileName; CommandType = $ToolType } } -ParameterFilter { $ListImported }
+            Mock Get-Command { [PSCustomObject]@{ Name = 'Update-Script'; ModuleName = 'PowerShellGet' } } -ParameterFilter { $All }
+
+            Test-PSPreworkoutCommand -Name Update-Script | Should -BeFalse
+            Test-PSPreworkoutCommand -Name Update-Script -NonInteractive | Should -BeTrue
+            $WhatIfPreference = $true
+            Test-PSPreworkoutCommand -Name Update-Script | Should -BeFalse
+        }
+
+        It 'ignores caller discovery filters without modifying the caller profile' {
+            Mock Get-Command {
+                if ($ListImported) {
+                    if (-not $PesterBoundParameters.ContainsKey('CommandType')) {
+                        [PSCustomObject]@{ Name = 'Update-Script.ps1'; CommandType = 'ExternalScript' }
+                    }
+                } else {
+                    [PSCustomObject]@{ Name = 'Update-Script'; ModuleName = 'PowerShellGet' }
+                }
+            }
+            $PSDefaultParameterValues = @{ 'Get-Command:CommandType' = 'Function,Cmdlet' }
+            Test-PSPreworkoutCommand -Name Update-Script | Should -BeFalse
+            $PSDefaultParameterValues['Get-Command:CommandType'] | Should -Be 'Function,Cmdlet'
+        }
+
+        It 'does not rely on a local function in the unattended runspace' {
+            Mock Get-Command { [PSCustomObject]@{ Name = 'Update-Script'; ModuleName = ''; CommandType = 'Function' } }
+            Test-PSPreworkoutCommand -Name Update-Script -NonInteractive | Should -BeFalse
+        }
+
         It 'returns false for an unavailable command' {
             Test-PSPreworkoutCommand -Name 'PSPreworkout.Command.That.Does.Not.Exist' | Should -BeFalse
         }
@@ -127,6 +176,20 @@ Describe 'Update-AllTheThings compatibility helpers' {
     }
 
     Context 'Invoke-UpdateNativeCommand' {
+        BeforeEach {
+            $Variables = $ExecutionContext.SessionState.PSVariable
+            $Previous = $Variables.Get('global:LASTEXITCODE')
+            if ($null -ne $Previous) { $PreviousCode = $Previous.Value }
+        }
+
+        AfterEach {
+            if ($null -eq $Previous) {
+                $Variables.Remove('global:LASTEXITCODE')
+            } else {
+                $global:LASTEXITCODE = $PreviousCode
+            }
+        }
+
         It 'passes the command name and arguments to the invocation seam' {
             $script:InvokedCommand = $null
             $script:InvokedArguments = $null
@@ -147,8 +210,94 @@ Describe 'Update-AllTheThings compatibility helpers' {
 
         It 'does not mistake a stale zero exit code for success when a shim reports an error' {
             function Invoke-TestShim { Write-Error 'Shim failed' }
-            $LASTEXITCODE = 0
+            $global:LASTEXITCODE = 0
             { Invoke-UpdateNativeCommand -Name Invoke-TestShim -FailureMessage 'Shim' -ErrorAction Continue } | Should -Throw '*Shim failed*'
+        }
+
+        It 'detects errors emitted across a module boundary without counting handled errors' {
+            $Shim = New-Module -ScriptBlock {
+                $ErrorActionPreference = 'Continue'
+                function Invoke-ExternalShim {
+                    try { throw 'Handled' } catch { $global:LASTEXITCODE = 0 }
+                    if ($args[0] -eq 'fail') { Write-Error 'External shim failed' }
+                }
+            }
+            try {
+                { Invoke-UpdateNativeCommand -Name Invoke-ExternalShim -ArgumentList 'fail' -FailureMessage 'Shim' } |
+                    Should -Throw '*External shim failed*'
+                { Invoke-UpdateNativeCommand -Name Invoke-ExternalShim -ArgumentList 'ok' -FailureMessage 'Shim' } |
+                    Should -Not -Throw
+            } finally {
+                Remove-Module -ModuleInfo $Shim -Force
+            }
+        }
+
+        It 'ignores a previous exit code when a successful function never launches a process' {
+            function Invoke-TestShim { 'Done' }
+            $global:LASTEXITCODE = 23
+            Invoke-UpdateNativeCommand -Name Invoke-TestShim -FailureMessage 'Shim'
+            $global:LASTEXITCODE | Should -Be 23
+
+            $Variables.Remove('global:LASTEXITCODE')
+            Invoke-UpdateNativeCommand -Name Invoke-TestShim -FailureMessage 'Shim'
+            $Variables.Get('global:LASTEXITCODE') | Should -BeNullOrEmpty
+        }
+
+        It 'lets a script shim forward a child failure despite a caller-local exit code' {
+            $Shim = Join-Path $TestDrive 'wrapper.ps1'
+            Set-Content -LiteralPath $Shim -Value @'
+& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command 'exit 23'
+exit $LASTEXITCODE
+'@
+            $LASTEXITCODE = 0
+            $PSNativeCommandUseErrorActionPreference = $false
+            { Invoke-UpdateNativeCommand -Name $Shim -FailureMessage 'Shim' } |
+                Should -Throw 'Shim failed with exit code 23.'
+            $LASTEXITCODE | Should -Be 0
+        }
+
+        It 'leaves a wrapped native prompt on stderr without requiring a newline' {
+            $Helper = (Get-Command Invoke-UpdateNativeCommand).ScriptBlock.File
+            $Probe = @'
+. $env:TEST_UPDATE_HELPER
+function Invoke-TestShim {
+    & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command "[Console]::Error.Write('prompt>')"
+}
+Invoke-UpdateNativeCommand -Name Invoke-TestShim -FailureMessage 'Shim'
+'@
+            $Encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Probe))
+            $Start = [System.Diagnostics.ProcessStartInfo]::new()
+            $Start.FileName = (Get-Process -Id $PID).Path
+            $Start.Arguments = "-NoProfile -NonInteractive -EncodedCommand $Encoded"
+            $Start.UseShellExecute = $false
+            $Start.EnvironmentVariables['TEST_UPDATE_HELPER'] = $Helper
+            $Start.RedirectStandardError = $true
+            $Child = [System.Diagnostics.Process]::Start($Start)
+            try {
+                $Prompt = $Child.StandardError.ReadToEnd()
+                $Child.WaitForExit()
+                $Child.ExitCode | Should -Be 0
+                $Prompt | Should -BeExactly 'prompt>'
+            } finally {
+                $Child.Dispose()
+            }
+        }
+
+        It 'uses the child exit code <ChildCode> even when the caller has <CallerCode>' -ForEach @(
+            @{ ChildCode = 23; CallerCode = 0 }
+            @{ ChildCode = 0; CallerCode = 9 }
+        ) {
+            $Child = (Get-Process -Id $PID).Path
+            $Arguments = '-NoProfile', '-NonInteractive', '-Command', "exit $ChildCode"
+            $LASTEXITCODE = $CallerCode
+            $PSNativeCommandUseErrorActionPreference = $false
+            $Run = { Invoke-UpdateNativeCommand -Name $Child -ArgumentList $Arguments -FailureMessage 'Child' }
+            if ($ChildCode) {
+                $Run | Should -Throw "Child failed with exit code $ChildCode."
+            } else {
+                $Run | Should -Not -Throw
+            }
+            $LASTEXITCODE | Should -Be $CallerCode
         }
 
         It 'throws with context when the native command fails' {
@@ -190,6 +339,19 @@ Describe 'Unattended process isolation' {
         { Invoke-UnattendedPowerShell -Name Read-Host } | Should -Throw
         { Invoke-UnattendedPowerShell -Name Write-Error -Parameters @{ Message = 'test error' } } | Should -Throw '*test error*'
         Invoke-UnattendedPowerShell -Name Write-Output -Parameters @{ InputObject = 'test result' } | Should -Be 'test result'
+    }
+
+    It 'distinguishes a suppressed lookup miss from an emitted provider error' {
+        $Fixture = Join-Path $TestDrive 'lookup.ps1'
+        Set-Content -LiteralPath $Fixture -Value @'
+[CmdletBinding()]
+param()
+Get-Item -LiteralPath "$PSScriptRoot/missing" -ErrorAction SilentlyContinue
+'Completed'
+'@
+        Invoke-UnattendedPowerShell -Name $Fixture -Parameters @{ ErrorAction = 'Stop' } | Should -Be 'Completed'
+        Set-Content -LiteralPath $Fixture -Value "Write-Error 'Provider failure' -ErrorAction Continue"
+        { Invoke-UnattendedPowerShell -Name $Fixture } | Should -Throw '*Provider failure*'
     }
 
     It 'retains warnings from a PowerShell command that terminates' {

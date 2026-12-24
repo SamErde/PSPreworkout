@@ -14,6 +14,9 @@ $ConfirmPreference = 'High'
 $WhatIfPreference = $false
 $OriginalPath = $env:PATH
 $OriginalModulePath = $env:PSModulePath
+$Variables = $ExecutionContext.SessionState.PSVariable
+$Previous = $Variables.Get('global:LASTEXITCODE')
+if ($null -ne $Previous) { $PreviousCode = $Previous.Value }
 try {
     $env:PATH = ''
     $env:PSModulePath = [System.IO.Path]::Combine($PSHOME, 'Modules')
@@ -71,15 +74,17 @@ try {
             $script:Trace.Progress += "$CurrentOperation ($PercentComplete%)"
         }
     }
-    Set-Item -Path Function:local:Out-Host -Value { process { $script:Trace.HostOutput += $_ } }
+    Set-Item -Path Function:local:Out-Default -Value {
+        param([Parameter(ValueFromPipeline)][psobject]$InputObject)
+        process { $script:Trace.HostOutput += $InputObject }
+    }
 
     # Record attempted tools even when discovery said they were absent.
     foreach ($Tool in 'gh', 'copilot', 'winget') {
         Set-Item -Path "Function:local:$Tool" -Value {
             $Name = $MyInvocation.MyCommand.Name
             $script:Trace.Calls += [PSCustomObject]@{ Name = $Name; Arguments = $args }
-            $Code = if ($Name -ceq $FailTool) { 23 } else { 0 }
-            Set-Variable -Scope 1 -Name LASTEXITCODE -Value $Code -WhatIf:$false -Confirm:$false
+            $global:LASTEXITCODE = if ($Name -ceq $FailTool) { 23 } else { 0 }
             "stdout from $Name"
         }
         if ((Get-Command -Name $Tool).CommandType -ne 'Function') {
@@ -109,4 +114,9 @@ try {
 } finally {
     $env:PATH = $OriginalPath
     $env:PSModulePath = $OriginalModulePath
+    if ($null -eq $Previous) {
+        $Variables.Remove('global:LASTEXITCODE')
+    } else {
+        $Previous.Value = $PreviousCode
+    }
 }

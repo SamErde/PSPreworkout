@@ -8,10 +8,20 @@ function Invoke-PowerShellUpdate {
         [Parameter(Mandatory)]
         [psobject]$Result,
 
-        [switch]$NonInteractive
+        [switch]$NonInteractive,
+        [switch]$ForwardWhatIf
     )
 
+    # An underlying provider can emit a non-terminating error despite the outer command's Stop policy.
+    $checkOutput = {
+        process {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { throw $_ }
+            $_
+        }
+    }
     $parameters = @{ Confirm = $false; ErrorAction = 'Stop' }
+    # Forward explicit and inherited preview overrides across module scopes. Otherwise leave provider defaults alone.
+    if ($ForwardWhatIf) { $parameters.WhatIf = [bool]$WhatIfPreference }
     if ($Result.Target -ne 'Modules') {
         $command = if ($Result.Target -eq 'Scripts') { 'Update-Script' } else { 'Update-Help' }
         if ($command -eq 'Update-Help' -and (Get-Culture).LCID -eq 127) {
@@ -20,7 +30,7 @@ function Invoke-PowerShellUpdate {
         if ($NonInteractive) {
             $null = Invoke-UnattendedPowerShell -Name $command -Parameters $parameters
         } else {
-            $null = & $command @parameters
+            $null = & $command @parameters 2>&1 | & $checkOutput
         }
         $Result.Status = 'Completed'
         $Result.Message = "$command completed."
@@ -30,7 +40,7 @@ function Invoke-PowerShellUpdate {
     if ($NonInteractive) {
         $modules = @(Invoke-UnattendedPowerShell -Name 'Get-InstalledModule' -Parameters @{ ErrorAction = 'Stop' })
     } else {
-        $modules = @(Get-InstalledModule -ErrorAction Stop)
+        $modules = @(Get-InstalledModule -ErrorAction Stop 2>&1 | & $checkOutput)
     }
     $completed = 0
     $failed = 0
@@ -59,7 +69,7 @@ function Invoke-PowerShellUpdate {
                     $parameters.Name = $module.Name
                     $null = Invoke-UnattendedPowerShell -Name 'Update-Module' -Parameters $parameters
                 } else {
-                    $null = Update-Module -Name $module.Name @parameters
+                    $null = Update-Module -Name $module.Name @parameters 2>&1 | & $checkOutput
                 }
                 $completed++
             } catch {

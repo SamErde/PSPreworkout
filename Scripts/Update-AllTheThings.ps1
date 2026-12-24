@@ -24,6 +24,9 @@ function Test-PSPreworkoutCommand {
     .PARAMETER ApplicationOnly
     Require a native executable that can be launched in a child process.
 
+    .PARAMETER NonInteractive
+    Discover PowerShellGet commands without importing the provider into the calling host.
+
     .OUTPUTS
     System.Boolean
     #>
@@ -35,17 +38,39 @@ function Test-PSPreworkoutCommand {
         [ValidateNotNullOrEmpty()]
         [string]$Name,
 
-        [switch]$ApplicationOnly
+        [switch]$ApplicationOnly,
+
+        [switch]$NonInteractive
     )
 
     if ($ApplicationOnly) {
         return $null -ne (Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue)
     }
 
-    # Exact-name lookups can auto-import PowerShellGet and preview its own Set-Alias calls.
-    if ($WhatIfPreference -and $Name -in 'Get-InstalledModule', 'Update-Module', 'Update-Script') {
-        $matchesFound = Get-Command -Name "$Name*" -ErrorAction SilentlyContinue
-        return $Name -in @($matchesFound | Select-Object -ExpandProperty Name)
+    if ($Name -in 'Get-InstalledModule', 'Update-Module', 'Update-Script') {
+        # Profile filters on Get-Command must not hide a conflicting executable.
+        $PSDefaultParameterValues = @{ Disabled = $true }
+        # Wildcards avoid importing PowerShellGet and prompting for its Set-Alias calls.
+        # Interactive execution uses the current command resolution order, including PATH.
+        if (-not $NonInteractive) {
+            foreach ($candidate in (Get-Command -Name "$Name*" -ListImported -ErrorAction SilentlyContinue)) {
+                if ($candidate.Name -eq $Name) {
+                    return $candidate.CommandType -in 'Function', 'Cmdlet'
+                }
+                # PowerShell can resolve a bare name to a .ps1 or a Windows PATHEXT executable.
+                if ($candidate.CommandType -in 'ExternalScript', 'Application' -and
+                    [System.IO.Path]::GetFileNameWithoutExtension($candidate.Name) -eq $Name) {
+                    return $false
+                }
+            }
+        }
+
+        # The unattended runspace invokes a module-qualified command, ignoring local wrappers.
+        $available = Get-Command -Name "$Name*" -CommandType Function, Cmdlet -All -ErrorAction SilentlyContinue
+        foreach ($candidate in $available) {
+            if ($candidate.Name -eq $Name -and $candidate.ModuleName -eq 'PowerShellGet') { return $true }
+        }
+        return $false
     }
     return $null -ne (Get-Command -Name $Name -ErrorAction SilentlyContinue)
 }
@@ -184,10 +209,42 @@ function Invoke-UpdateNativeCommand {
         [scriptblock]$Command = {
             param($CommandName, $CommandArguments)
 
-            # A PowerShell shim can fail without changing the previous native exit code.
             $ErrorActionPreference = 'Stop'
-            & $CommandName @CommandArguments | Out-Host
-            return $LASTEXITCODE
+            $Tool = Get-Command -Name $CommandName -ErrorAction Stop
+            if ($Tool.CommandType -eq 'Alias') { $Tool = $Tool.ResolvedCommand }
+            if ($Tool.CommandType -eq 'Application') {
+                # Leave native stderr connected to the terminal for interactive prompts.
+                & $Tool @CommandArguments | Out-Host
+                return $global:LASTEXITCODE
+            }
+
+            # Give script shims the live native exit code even if their caller shadows it.
+            # A function that never sets an exit code must not inherit an earlier failure.
+            $Variables = $ExecutionContext.SessionState.PSVariable
+            $Previous = $Variables.Get('global:LASTEXITCODE')
+            if ($null -ne $Previous) { $PreviousCode = $Previous.Value }
+            $global:LASTEXITCODE = $null
+            try {
+                $Variables.Set($Variables.Get('global:LASTEXITCODE'))
+                # A PowerShell shim in another scope can emit errors despite our local preference.
+                # Out-Default keeps native prompts on the terminal, including prompts without a newline.
+                & $Tool @CommandArguments 2>&1 | Out-Default -InputObject {
+                    if ($_ -is [System.Management.Automation.ErrorRecord] -and
+                        $_.FullyQualifiedErrorId -notin 'NativeCommandError', 'NativeCommandErrorMessage') {
+                        throw $_
+                    }
+                    $_
+                }
+                return [int]$global:LASTEXITCODE
+            } finally {
+                if ($null -eq $global:LASTEXITCODE) {
+                    if ($null -eq $Previous) {
+                        $Variables.Remove('global:LASTEXITCODE')
+                    } else {
+                        $Previous.Value = $PreviousCode
+                    }
+                }
+            }
         }
     )
 
@@ -325,6 +382,10 @@ function Invoke-UnattendedPowerShell {
         [hashtable]$Parameters = @{}
     )
 
+    # A fresh runspace resolves names again and can find a same-named executable on PATH.
+    if ($Name -in 'Get-InstalledModule', 'Update-Module', 'Update-Script') {
+        $Name = "PowerShellGet\$Name"
+    }
     $pipeline = [powershell]::Create()
     try {
         $null = $pipeline.AddCommand($Name).AddParameters($Parameters)
@@ -337,7 +398,8 @@ function Invoke-UnattendedPowerShell {
                 Write-Warning $warning.Message
             }
         }
-        if ($pipeline.HadErrors) {
+        # HadErrors also includes lookup failures that a provider explicitly suppressed.
+        if ($pipeline.Streams.Error.Count) {
             throw $pipeline.Streams.Error[0]
         }
         $output
@@ -356,10 +418,20 @@ function Invoke-PowerShellUpdate {
         [Parameter(Mandatory)]
         [psobject]$Result,
 
-        [switch]$NonInteractive
+        [switch]$NonInteractive,
+        [switch]$ForwardWhatIf
     )
 
+    # An underlying provider can emit a non-terminating error despite the outer command's Stop policy.
+    $checkOutput = {
+        process {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { throw $_ }
+            $_
+        }
+    }
     $parameters = @{ Confirm = $false; ErrorAction = 'Stop' }
+    # Forward explicit and inherited preview overrides across module scopes. Otherwise leave provider defaults alone.
+    if ($ForwardWhatIf) { $parameters.WhatIf = [bool]$WhatIfPreference }
     if ($Result.Target -ne 'Modules') {
         $command = if ($Result.Target -eq 'Scripts') { 'Update-Script' } else { 'Update-Help' }
         if ($command -eq 'Update-Help' -and (Get-Culture).LCID -eq 127) {
@@ -368,7 +440,7 @@ function Invoke-PowerShellUpdate {
         if ($NonInteractive) {
             $null = Invoke-UnattendedPowerShell -Name $command -Parameters $parameters
         } else {
-            $null = & $command @parameters
+            $null = & $command @parameters 2>&1 | & $checkOutput
         }
         $Result.Status = 'Completed'
         $Result.Message = "$command completed."
@@ -378,7 +450,7 @@ function Invoke-PowerShellUpdate {
     if ($NonInteractive) {
         $modules = @(Invoke-UnattendedPowerShell -Name 'Get-InstalledModule' -Parameters @{ ErrorAction = 'Stop' })
     } else {
-        $modules = @(Get-InstalledModule -ErrorAction Stop)
+        $modules = @(Get-InstalledModule -ErrorAction Stop 2>&1 | & $checkOutput)
     }
     $completed = 0
     $failed = 0
@@ -407,7 +479,7 @@ function Invoke-PowerShellUpdate {
                     $parameters.Name = $module.Name
                     $null = Invoke-UnattendedPowerShell -Name 'Update-Module' -Parameters $parameters
                 } else {
-                    $null = Update-Module -Name $module.Name @parameters
+                    $null = Update-Module -Name $module.Name @parameters 2>&1 | & $checkOutput
                 }
                 $completed++
             } catch {
@@ -479,6 +551,7 @@ function Invoke-UpdateTarget {
         [string]$Platform,
 
         [switch]$NonInteractive,
+        [switch]$ForwardWhatIf,
         [switch]$AcceptPrompts
     )
 
@@ -573,9 +646,9 @@ function Invoke-UpdateTarget {
     $isPowerShell = $name -in 'Modules', 'Scripts', 'Help'
     if ($requiredPlatform -and $Platform -ne $requiredPlatform) {
         $Result.Message = "Requires $requiredPlatform."
-    } elseif (-not (Test-PSPreworkoutCommand -Name $tool -ApplicationOnly:($NonInteractive -and -not $isPowerShell))) {
+    } elseif (-not (Test-PSPreworkoutCommand -Name $tool -ApplicationOnly:($NonInteractive -and -not $isPowerShell) -NonInteractive:$NonInteractive)) {
         $Result.Message = "$tool was not found."
-    } elseif ($name -eq 'Modules' -and -not (Test-PSPreworkoutCommand -Name 'Update-Module')) {
+    } elseif ($name -eq 'Modules' -and -not (Test-PSPreworkoutCommand -Name 'Update-Module' -NonInteractive:$NonInteractive)) {
         $Result.Message = 'Update-Module was not found.'
     }
     if ($Result.Message) {
@@ -640,7 +713,7 @@ function Invoke-UpdateTarget {
     if ($isPowerShell) {
         $confirmModules = $name -eq 'Modules' -and $ConfirmPreference -in 'Low', 'Medium'
         Invoke-PowerShellUpdate -Result $Result -NonInteractive:$NonInteractive -Confirm:$confirmModules `
-            -WhatIf:$WhatIfPreference -ErrorAction $ErrorActionPreference
+            -WhatIf:$WhatIfPreference -ForwardWhatIf:$ForwardWhatIf -ErrorAction $ErrorActionPreference
     } else {
         & $run
         $Result.Status = 'Completed'
@@ -1014,6 +1087,7 @@ function Update-AllTheThings {
 
     $options = @{
         WhatIf         = [bool]$WhatIfPreference
+        ForwardWhatIf  = $PSBoundParameters.ContainsKey('WhatIf') -or ($WhatIfPreference -ne $global:WhatIfPreference)
         NonInteractive = $NonInteractive
         AcceptPrompts  = $AcceptPrompts
     }

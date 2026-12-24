@@ -146,6 +146,7 @@ function Update-AllTheThings {
 
     $options = @{
         WhatIf         = [bool]$WhatIfPreference
+        ForwardWhatIf  = $PSBoundParameters.ContainsKey('WhatIf') -or ($WhatIfPreference -ne $global:WhatIfPreference)
         NonInteractive = $NonInteractive
         AcceptPrompts  = $AcceptPrompts
     }

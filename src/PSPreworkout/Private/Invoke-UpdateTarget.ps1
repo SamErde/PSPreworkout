@@ -12,6 +12,7 @@ function Invoke-UpdateTarget {
         [string]$Platform,
 
         [switch]$NonInteractive,
+        [switch]$ForwardWhatIf,
         [switch]$AcceptPrompts
     )
 
@@ -106,9 +107,9 @@ function Invoke-UpdateTarget {
     $isPowerShell = $name -in 'Modules', 'Scripts', 'Help'
     if ($requiredPlatform -and $Platform -ne $requiredPlatform) {
         $Result.Message = "Requires $requiredPlatform."
-    } elseif (-not (Test-PSPreworkoutCommand -Name $tool -ApplicationOnly:($NonInteractive -and -not $isPowerShell))) {
+    } elseif (-not (Test-PSPreworkoutCommand -Name $tool -ApplicationOnly:($NonInteractive -and -not $isPowerShell) -NonInteractive:$NonInteractive)) {
         $Result.Message = "$tool was not found."
-    } elseif ($name -eq 'Modules' -and -not (Test-PSPreworkoutCommand -Name 'Update-Module')) {
+    } elseif ($name -eq 'Modules' -and -not (Test-PSPreworkoutCommand -Name 'Update-Module' -NonInteractive:$NonInteractive)) {
         $Result.Message = 'Update-Module was not found.'
     }
     if ($Result.Message) {
@@ -173,7 +174,7 @@ function Invoke-UpdateTarget {
     if ($isPowerShell) {
         $confirmModules = $name -eq 'Modules' -and $ConfirmPreference -in 'Low', 'Medium'
         Invoke-PowerShellUpdate -Result $Result -NonInteractive:$NonInteractive -Confirm:$confirmModules `
-            -WhatIf:$WhatIfPreference -ErrorAction $ErrorActionPreference
+            -WhatIf:$WhatIfPreference -ForwardWhatIf:$ForwardWhatIf -ErrorAction $ErrorActionPreference
     } else {
         & $run
         $Result.Status = 'Completed'

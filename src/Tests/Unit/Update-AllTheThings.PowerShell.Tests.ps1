@@ -35,6 +35,38 @@ Describe 'Update-AllTheThings PowerShell updates' {
         Should -Invoke Test-PSPreworkoutCommand -Exactly 0 -ParameterFilter { $Name -like 'Set-PS*' }
     }
 
+    It 'passes an explicit preview override to providers without tripping wildcard defaults' {
+        $PSDefaultParameterValues = @{ '*:Confirm' = $true; '*:WhatIf' = $true }
+        try {
+            $Results = Update-AllTheThings -Only Modules, Scripts, Help -PassThru -WhatIf:$false -Confirm:$false
+        } finally {
+            $PSDefaultParameterValues = @{}
+        }
+        $Results.Status | Should -Be @('Completed', 'Completed', 'Completed')
+        Should -Invoke Update-Module -Exactly 1 -ParameterFilter { $PesterBoundParameters.ContainsKey('WhatIf') -and -not $WhatIf }
+        Should -Invoke Update-Script -Exactly 1 -ParameterFilter { $PesterBoundParameters.ContainsKey('WhatIf') -and -not $WhatIf }
+        Should -Invoke Update-Help -Exactly 1 -ParameterFilter { $PesterBoundParameters.ContainsKey('WhatIf') -and -not $WhatIf }
+    }
+
+    It 'passes a wrapper preview override across the provider boundary' {
+        function Invoke-Wrapper {
+            [CmdletBinding(SupportsShouldProcess)]
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '', Justification = 'Verify inherited preview preferences.')]
+            param()
+            Update-AllTheThings -Only Scripts -PassThru -Confirm:$false
+        }
+
+        $PreviousPreference = $global:WhatIfPreference
+        try {
+            $global:WhatIfPreference = $true
+            $Result = Invoke-Wrapper -WhatIf:$false
+        } finally {
+            $global:WhatIfPreference = $PreviousPreference
+        }
+        $Result.Status | Should -Be 'Completed'
+        Should -Invoke Update-Script -Exactly 1 -ParameterFilter { $PesterBoundParameters.ContainsKey('WhatIf') -and -not $WhatIf }
+    }
+
     It 'does not start PowerShellGet during preview' {
         Update-AllTheThings -Only Modules, Scripts, Help -WhatIf
         Should -Invoke Get-InstalledModule -Exactly 0
@@ -58,6 +90,24 @@ Describe 'Update-AllTheThings PowerShell updates' {
         $Results.Status | Should -Be 'Failed'
         $Results.Message | Should -Match 'Broken help'
         Should -Invoke Write-Host -Exactly 1 -ParameterFilter { "$Object" -match 'failed 1' }
+    }
+
+    It 'stops on errors emitted by <Command> despite a provider overriding ErrorAction' -ForEach @(
+        @{ Command = 'Update-Script'; Target = 'Scripts' }
+        @{ Command = 'Get-InstalledModule'; Target = 'Modules' }
+        @{ Command = 'Update-Module'; Target = 'Modules' }
+    ) {
+        Mock $Command { Write-Error 'Provider failure' -ErrorAction Continue }
+        $script:statuses = @()
+        {
+            Update-AllTheThings -Only $Target, Help -PassThru -Confirm:$false -ErrorAction Stop |
+                ForEach-Object { $script:statuses += $_.Status }
+        } | Should -Throw '*Provider failure*'
+        $script:statuses | Should -Be @('Failed', 'Skipped')
+        Should -Invoke Update-Help -Exactly 0
+
+        $Results = Update-AllTheThings -Only $Target, Help -PassThru -Confirm:$false -ErrorAction Continue
+        $Results.Status | Should -Be @('Failed', 'Completed')
     }
 
     It 'streams failures and cleans both progress records under <Policy> Stop' -ForEach @(
