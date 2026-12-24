@@ -68,9 +68,11 @@ Describe 'Show-WithoutEmptyProperty' -Tag Unit {
         $results = @($objects | Show-WithoutEmptyProperty)
 
         $results.Count | Should -Be 3
+        [object]::ReferenceEquals($objects[0], $results[0]) | Should -BeFalse
         $results[0].Name | Should -BeExactly 'Desk'
         $results[1].GetType().FullName | Should -BeExactly 'System.Management.Automation.PSCustomObject'
         @($results[1].PSObject.Properties).Count | Should -Be 0
+        [object]::ReferenceEquals($objects[2], $results[2]) | Should -BeFalse
         $results[2].PSObject.Properties.Name | Should -BeExactly 'Height'
         $results[2].Height | Should -Be 42
     }
