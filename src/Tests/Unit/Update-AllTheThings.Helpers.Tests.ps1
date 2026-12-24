@@ -63,6 +63,7 @@ Describe 'Update-AllTheThings compatibility helpers' {
         It 'ignores remote defaults when determining local Server consent' {
             function Get-TestProductType {
                 [CmdletBinding()]
+                [OutputType([int])]
                 param([string]$ComputerName)
                 if ($ComputerName) { return 1 }
                 return 3
@@ -207,14 +208,39 @@ Describe 'Unattended process isolation' {
         $script:ChildPath = (Get-Process -Id $PID).Path
         $original = $env:GH_PROMPT_DISABLED
         Mock Get-Command { [PSCustomObject]@{ Source = $script:ChildPath } } -ParameterFilter { $Name -eq 'gh' }
-        $arguments = @(
-            '-NoProfile', '-NonInteractive', '-Command'
-            'Write-Output', 'noise;'
-            'if([Console]::In.Read()-eq-1-and$env:GH_PROMPT_DISABLED-eq1-and$env:GIT_TERMINAL_PROMPT-eq0){exit(23)}'
-        )
-        $code = @(Invoke-UnattendedNativeCommand -Name gh -ArgumentList $arguments)
-        $code | Should -HaveCount 1
-        $code[0] | Should -Be 23
-        $env:GH_PROMPT_DISABLED | Should -BeExactly $original
+        $probe = @'
+Write-Output noise;
+$byte = [Console]::OpenStandardInput().ReadByte();
+if ($byte -ne -1) { [Console]::Error.WriteLine($byte); exit 11 };
+if ($env:GH_PROMPT_DISABLED -ne 1) { exit 12 };
+if ($env:GIT_TERMINAL_PROMPT -ne 0) { exit 13 };
+exit 23
+'@
+        $arguments = @('-NoProfile', '-NonInteractive', '-Command') + ($probe -split '\s+')
+        $encoding = [Console]::InputEncoding
+        $reader = [Console]::In
+        try {
+            if ($PSVersionTable.PSEdition -eq 'Desktop' -and -not [Console]::IsInputRedirected) {
+                [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($true)
+            }
+            $expectedEncoding = [Console]::InputEncoding
+            $expectedReader = [Console]::In
+            $code = @(Invoke-UnattendedNativeCommand -Name gh -ArgumentList $arguments)
+            $code | Should -HaveCount 1
+            $code[0] | Should -Be 23 -Because '11 indicates input, 12 and 13 indicate missing GitHub or Git prompt controls'
+            $env:GH_PROMPT_DISABLED | Should -BeExactly $original
+            [Console]::InputEncoding.Equals($expectedEncoding) | Should -BeTrue
+            [object]::ReferenceEquals([Console]::In, $expectedReader) | Should -BeTrue
+
+            $script:ChildPath = Join-Path $TestDrive 'missing.exe'
+            { Invoke-UnattendedNativeCommand -Name gh -ArgumentList $arguments } | Should -Throw
+            [Console]::InputEncoding.Equals($expectedEncoding) | Should -BeTrue
+            [object]::ReferenceEquals([Console]::In, $expectedReader) | Should -BeTrue
+        } finally {
+            if ($PSVersionTable.PSEdition -eq 'Desktop' -and -not [Console]::IsInputRedirected) {
+                [Console]::InputEncoding = $encoding
+                [Console]::SetIn($reader)
+            }
+        }
     }
 }

@@ -32,8 +32,35 @@ function Invoke-UnattendedNativeCommand {
         $start.EnvironmentVariables['SSH_ASKPASS'] = ''
     }
 
-    $process = [System.Diagnostics.Process]::Start($start)
+    # .NET Framework flushes the console encoding's preamble into stdin during Start.
+    # Keep the pipe empty and restore the caller's reader even if startup fails.
+    $originalEncoding = $null
+    $noBom = [System.Text.UTF8Encoding]::new($false)
+    if ($start.PSObject.Properties['StandardInputEncoding']) {
+        $start.StandardInputEncoding = $noBom
+    } elseif ([Console]::InputEncoding.GetPreamble().Length) {
+        $originalEncoding = [Console]::InputEncoding
+        $originalReader = [Console]::In
+    }
+
+    $process = [System.Diagnostics.Process]::new()
     try {
+        $process.StartInfo = $start
+        try {
+            if ($originalEncoding) {
+                if ($originalEncoding.CodePage -eq 1200) {
+                    [Console]::InputEncoding = [System.Text.UnicodeEncoding]::new($false, $false)
+                } else {
+                    [Console]::InputEncoding = $noBom
+                }
+            }
+            [void]$process.Start()
+        } finally {
+            if ($originalEncoding) {
+                [Console]::InputEncoding = $originalEncoding
+                [Console]::SetIn($originalReader)
+            }
+        }
         $process.StandardInput.Close()
         $process.StandardOutput.BaseStream.CopyTo([System.IO.Stream]::Null)
         $process.WaitForExit()
