@@ -158,6 +158,41 @@ Describe 'Edit-PSReadLineHistoryFile' {
         Should -Invoke Start-Process -ModuleName PSPreworkout -Exactly -Times 0
     }
 
+    It 'reports a <Kind> before looking for an editor' -ForEach @(
+        @{ Kind = 'missing file'; ChildPath = 'missing history [test].txt' }
+        @{ Kind = 'directory'; ChildPath = 'history directory' }
+        @{ Kind = 'directory ending in a dot segment'; ChildPath = '.' }
+    ) {
+        if ($ChildPath -eq 'history directory') {
+            $null = New-Item -Path $TestDrive -Name $ChildPath -ItemType Directory
+        }
+        $unavailablePath = Join-Path -Path $TestDrive -ChildPath $ChildPath
+        Mock Get-PSReadLineOption { [pscustomobject]@{ HistorySavePath = $unavailablePath } } -ModuleName PSPreworkout
+        Mock Get-Command { throw 'Unexpected editor lookup' } -ModuleName PSPreworkout -ParameterFilter { $Name -eq 'code' }
+
+        $failure = { Edit-PSReadLineHistoryFile } | Should -Throw '*PSReadLine history file does not exist*' -ExceptionType ([System.IO.FileNotFoundException]) -PassThru
+        $failure.Exception.FileName | Should -BeExactly ([System.IO.Path]::GetFullPath($unavailablePath))
+        Should -Invoke Get-Command -ModuleName PSPreworkout -Exactly -Times 0 -ParameterFilter { $Name -eq 'code' }
+        Should -Invoke Start-Process -ModuleName PSPreworkout -Exactly -Times 0
+    }
+
+    It 'opens a relative history file from the process working directory' {
+        $relativePath = [System.IO.Path]::GetFileName($historyPath)
+        Mock Get-PSReadLineOption { [pscustomobject]@{ HistorySavePath = $relativePath } } -ModuleName PSPreworkout
+        Mock Get-Command { $successCommand } -ModuleName PSPreworkout -ParameterFilter { $Name -eq 'code' }
+
+        $previousWorkingDirectory = [System.Environment]::CurrentDirectory
+        Push-Location -LiteralPath $PSScriptRoot
+        try {
+            [System.Environment]::CurrentDirectory = $TestDrive
+            Set-Location -Path 'Env:'
+            Edit-PSReadLineHistoryFile | Should -BeExactly $historyPath
+        } finally {
+            [System.Environment]::CurrentDirectory = $previousWorkingDirectory
+            Pop-Location
+        }
+    }
+
     It 'reports an empty history path before any editor lookup' {
         Mock Get-PSReadLineOption { [pscustomobject]@{ HistorySavePath = ' ' } } -ModuleName PSPreworkout
         Mock Get-Command { throw 'Unexpected editor lookup' } -ModuleName PSPreworkout -ParameterFilter { $Name -eq 'code' }
