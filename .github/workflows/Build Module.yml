@@ -103,6 +103,9 @@ jobs:
           - name: PowerShell 7 on Windows
             os: windows-latest
             executable: pwsh
+          - name: PowerShell 7 on macOS
+            os: macos-latest
+            executable: pwsh
           - name: PowerShell 7 on Linux
             os: ubuntu-latest
             executable: pwsh
