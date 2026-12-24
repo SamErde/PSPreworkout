@@ -42,7 +42,7 @@ Get available type accelerators.
 Initialize configuration your PowerShell environment and git.
 
 ### [Install-CommandNotFoundUtility](Install-CommandNotFoundUtility.md)
-Install and setup the WinGetCommandNotFound utility from Microsoft PowerToys.
+Set up WinGet suggestions for commands that PowerShell cannot find.
 
 ### [Install-OhMyPosh](Install-OhMyPosh.md)
 Install Oh My Posh and add it to your profile.
