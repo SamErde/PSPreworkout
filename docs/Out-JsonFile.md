@@ -29,9 +29,13 @@ This cmdlet has no aliases.
 
 ## DESCRIPTION
 
-This function converts an object to JSON and writes the output to the specified file.
-By default, it saves the
-file with the name of the object that you provided to the function.
+Writes one JSON document to a literal file path.
+A single input keeps its shape, including an array passed to `-Object`.
+Multiple pipeline records become an array in input order.
+An empty pipeline leaves the destination untouched.
+
+Without `-FilePath`, a simple variable passed directly to the command supplies the file name.
+Pipeline input and ambiguous expressions use `Object.json` in the current FileSystem location.
 
 ## EXAMPLES
 
@@ -46,25 +50,25 @@ Writes $TestObject as JSON to "$HOME/TestObject.json".
 ### EXAMPLE 2
 
 ```powershell
-Out-JsonFile -Object $TestObject -FilePath C:\Temp\report.json
+1, 2, 3 | Out-JsonFile -FilePath 'report[1].json'
 ```
 
-Writes $TestObject as JSON to C:\Temp\report.json.
+Writes the JSON array [1, 2, 3] to a file named report[1].json.
 
 ### EXAMPLE 3
 
 ```powershell
-Out-JsonFile -Object $TestObject
+Out-JsonFile -Object $TestObject -Depth 4
 ```
 
-Writes $TestObject as JSON to TestObject.json in the current working directory of the file system.
+Writes $TestObject as JSON to TestObject.json in the current FileSystem location.
 
 ## PARAMETERS
 
 ### -Depth
 
-Depth to serialize the object into JSON.
-Default is 2.
+Depth of the entire JSON document, including the outer array for multiple records.
+Accepts 0 through 100. The default is 2.
 
 ```yaml
 Type: System.Int32
@@ -85,7 +89,9 @@ HelpMessage: ''
 
 ### -FilePath
 
-Full path and filename to save the JSON to.
+Literal file path in an existing directory. Any extension is allowed.
+Relative paths use the current FileSystem location, even from another provider.
+Existing files are overwritten after successful conversion.
 
 ```yaml
 Type: System.String
@@ -107,6 +113,7 @@ HelpMessage: ''
 ### -Object
 
 The object to convert to JSON.
+Pass an array directly to preserve empty and single-element arrays.
 
 ```yaml
 Type: System.Object
@@ -136,10 +143,15 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### System.Object
 
-Pipe the object to serialize to JSON.
+Pipe one or more objects to serialize to JSON.
 
 ## OUTPUTS
 
+The command writes to a file and returns no output.
+
 ## NOTES
+
+The command buffers pipeline input in memory.
+Emit distinct objects when values change between records.
 
 ## RELATED LINKS
