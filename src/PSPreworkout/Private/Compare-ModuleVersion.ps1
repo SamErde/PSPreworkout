@@ -3,7 +3,7 @@ function Get-ModuleVersionInfo {
     .SYNOPSIS
     Reads a package version while keeping the original resource for output.
     .PARAMETER Resource
-    The installed or available PSResourceGet record.
+    The installed or available package record.
     #>
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
@@ -47,6 +47,7 @@ function Get-ModuleVersionInfo {
     # System.Version represents an omitted build or revision as -1.
     [PSCustomObject]@{
         Resource       = $Resource
+        NumericVersion = $Version
         Version        = [version]::new($Version.Major, $Version.Minor, [Math]::Max(0, $Version.Build), [Math]::Max(0, $Version.Revision))
         Label          = $Label
         IsPrerelease   = $Resource.IsPrerelease -or $Label

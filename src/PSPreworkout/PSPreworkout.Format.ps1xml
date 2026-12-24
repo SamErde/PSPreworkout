@@ -96,22 +96,10 @@
                                 <PropertyName>Name</PropertyName>
                             </TableColumnItem>
                             <TableColumnItem>
-                                <ScriptBlock>
-                                    if ($_.IsInstalledPrerelease) {
-                                        "$($_.Version) (prerelease)"
-                                    } else {
-                                        $_.Version.ToString()
-                                    }
-                                </ScriptBlock>
+                                <PropertyName>FullVersion</PropertyName>
                             </TableColumnItem>
                             <TableColumnItem>
-                                <ScriptBlock>
-                                    if ($_.IsOnlinePrerelease) {
-                                        "$($_.OnlineVersion) (prerelease)"
-                                    } else {
-                                        $_.OnlineVersion.ToString()
-                                    }
-                                </ScriptBlock>
+                                <PropertyName>OnlineFullVersion</PropertyName>
                             </TableColumnItem>
                             <TableColumnItem>
                                 <PropertyName>Repository</PropertyName>
