@@ -4,12 +4,22 @@ function Install-PowerShellISE {
     Install the Windows PowerShell ISE
 
     .DESCRIPTION
-    This script installs Windows PowerShell ISE if it was not installed or previously removed. It includes a step that
-    temporarily resets the Windows Automatic Update server source in the registry, which may resolve errors that some
-    systems experience while trying to add Windows Capabilities.
+    Run this command as an administrator on Windows. It installs the ISE capability on Windows clients
+    or the ISE feature on Windows Server. If ISE is already installed, the command reports that and exits.
+
+    The command uses the configured installation source. It does not change Windows Update policy or
+    restart the Windows Update service. If the source lacks the required files, ask your administrator
+    to make them available.
+
+    .EXAMPLE
+    Install-PowerShellISE -WhatIf
+
+    Preview the installation without making changes.
 
     .EXAMPLE
     Install-PowerShellISE
+
+    Install ISE if it is missing.
     #>
 
     [CmdletBinding(SupportsShouldProcess, HelpUri = 'https://day3bits.com/PSPreworkout/Install-PowerShellISE')]
@@ -18,65 +28,61 @@ function Install-PowerShellISE {
     # Send non-identifying usage statistics to PostHog.
     Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
 
-    if ($IsLinux -or $IsMacOS) {
+    if ((Get-PSPreworkoutPlatform) -ne 'Windows') {
         throw 'Install-PowerShellISE is only supported on Windows.'
     }
 
-    # Check if running as admin
-    if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] 'Administrator')) {
-        Write-Error 'This script must be run as an administrator.'
+    if (-not (Test-WindowsAdministrator)) {
+        Write-Error 'Run Install-PowerShellISE as an administrator.'
         return
     }
 
-    $OSCaption = (Get-CimInstance -ClassName Win32_OperatingSystem).Caption
-
-    # Quick check to see if running on Windows.
-    if (-not $OSCaption -match 'Windows') {
-        Write-Error 'This script is only for Windows OS.'
-        return
+    $os = @(Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop)
+    if ($os.Count -ne 1 -or $os[0].ProductType -notin 1, 2, 3) {
+        throw 'Cannot determine the Windows product type.'
     }
 
-    # Check if running a Windows client or Windows Server OS
-    if ($OSCaption -match 'Windows Server') {
-
-        # Windows Server OS
-        if ((Get-WindowsFeature -Name PowerShell-ISE -ErrorAction SilentlyContinue).Installed) {
+    # ProductType 2 and 3 identify domain controllers and other servers.
+    if ($os[0].ProductType -in 2, 3) {
+        $featureName = 'PowerShell-ISE'
+        $feature = @(Get-WindowsFeature -Name $featureName -ErrorAction Stop)
+        if ($feature.Count -ne 1 -or $feature[0].Name -ne $featureName) {
+            throw "Cannot identify the Windows Server feature $featureName."
+        }
+        $state = $feature[0].InstallState
+        if ($state -eq 'Installed') {
             Write-Output 'The Windows PowerShell ISE is already installed on this Windows Server.'
-        } else {
-            if ($PSCmdlet.ShouldProcess('Windows Server', 'Install PowerShell ISE Windows feature')) {
-                Import-Module ServerManager
-                Add-WindowsFeature PowerShell-ISE
-            }
+            return
+        }
+        if ($state -notin 'Available', 'Removed') {
+            throw "Cannot install $featureName in feature state '$state'."
         }
 
-    } else {
-
-        # Windows client OS
-        if ((Get-WindowsCapability -Name 'Microsoft.Windows.PowerShell.ISE~~~~0.0.1.0' -Online).State -eq 'Installed') {
-            Write-Output 'The Windows PowerShell ISE is already installed.'
-        } else {
-            # Resetting the Windows Update source sometimes resolves errors when trying to add Windows capabilities
-            $RegistryPath = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
-            $CurrentWUServer = Get-ItemProperty -Path $RegistryPath -Name 'UseWUServer' | Select-Object -ExpandProperty UseWUServer
-
-            try {
-                if ($PSCmdlet.ShouldProcess($RegistryPath, 'Temporarily use Windows Update as capability source')) {
-                    Set-ItemProperty -Path $RegistryPath -Name 'UseWUServer' -Value 0
-                    Restart-Service wuauserv
-                }
-
-                if ($PSCmdlet.ShouldProcess('Windows client', 'Install PowerShell ISE Windows capability')) {
-                    Get-WindowsCapability -Name Microsoft.Windows.PowerShell.ISE~~~~0.0.1.0 -Online | Add-WindowsCapability -Online -Verbose
-                }
-            } catch {
-                Write-Error "There was a problem adding the Windows PowerShell ISE: $error"
-            } finally {
-                if ($null -ne $CurrentWUServer -and $PSCmdlet.ShouldProcess($RegistryPath, 'Restore Windows Update server source')) {
-                    Set-ItemProperty -Path $RegistryPath -Name 'UseWUServer' -Value $CurrentWUServer
-                    Restart-Service wuauserv
-                }
+        if ($PSCmdlet.ShouldProcess('Windows Server', 'Install PowerShell ISE Windows feature')) {
+            $result = Install-WindowsFeature -Name $featureName -ErrorAction Stop
+            if (-not $result.Success) {
+                throw "Failed to install $featureName. Exit code $($result.ExitCode)."
             }
+            $result
         }
-    } # end OS type check
+        return
+    }
 
-} # end function Install-PowerShellISE
+    $capabilityName = 'Microsoft.Windows.PowerShell.ISE~~~~0.0.1.0'
+    $capability = @(Get-WindowsCapability -Name $capabilityName -Online -ErrorAction Stop)
+    if ($capability.Count -ne 1 -or $capability[0].Name -ne $capabilityName) {
+        throw "Cannot identify the Windows capability $capabilityName."
+    }
+    $state = $capability[0].State
+    if ($state -eq 'Installed') {
+        Write-Output 'The Windows PowerShell ISE is already installed.'
+        return
+    }
+    if ($state -ne 'NotPresent') {
+        throw "Cannot install $capabilityName in capability state '$state'."
+    }
+
+    if ($PSCmdlet.ShouldProcess('Windows client', 'Install PowerShell ISE Windows capability')) {
+        Add-WindowsCapability -Name $capabilityName -Online -ErrorAction Stop
+    }
+}
