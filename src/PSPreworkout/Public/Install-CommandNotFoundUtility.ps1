@@ -1,51 +1,72 @@
 function Install-CommandNotFoundUtility {
     <#
     .SYNOPSIS
-    Install and setup the WinGetCommandNotFound utility from Microsoft PowerToys.
+    Set up WinGet suggestions for commands that PowerShell cannot find.
 
     .DESCRIPTION
-    This script installs the Microsoft.WinGet.CommandNotFound module and enables the required PowerShell features.
+    Requires Windows, PowerShell 7.4 or later and winget.exe on PATH.
+    Installs Microsoft.WinGet.CommandNotFound for the current user if missing.
+    Reuses an installed version without upgrading it.
+
+    Enables only the required experimental features that are still disabled.
+    If any need enabling, restart PowerShell and run this command again.
+    Otherwise, the command imports the module if needed.
+
+    To load suggestions in future sessions, add Import-Module Microsoft.WinGet.CommandNotFound
+    to your PowerShell profile. This command leaves your profile unchanged.
 
     .EXAMPLE
-    Install-CommandNotFoundUtility
+    Install-CommandNotFoundUtility -WhatIf
+
+    Preview setup without installing a module or changing PowerShell features.
+
+    .EXAMPLE
+    Install-CommandNotFoundUtility -Confirm
+
+    Confirm setup once for the current user.
     #>
     [CmdletBinding(SupportsShouldProcess, HelpUri = 'https://day3bits.com/PSPreworkout/Install-CommandNotFoundUtility')]
-    param (
-    )
+    param ()
 
-    begin {
-        # Send non-identifying usage statistics to PostHog.
-        Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
+    Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
 
-        if ($PSVersionTable.PSVersion -lt [version]'7.4.0') {
-            throw 'The CommandNotFoundUtility module requires PowerShell 7.4 or higher.'
-        }
-    } # end begin block
+    $moduleName = 'Microsoft.WinGet.CommandNotFound'
+    if ($PSVersionTable.PSVersion -lt [version]'7.4.0') {
+        throw "$moduleName requires PowerShell 7.4 or later."
+    }
+    if (-not $IsWindows) {
+        throw "$moduleName requires Windows."
+    }
+    if (-not (Get-Command -Name winget.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+        throw 'Install WinGet and make sure winget.exe is on PATH before running this command.'
+    }
 
-    process {
-        if ($PSCmdlet.ShouldProcess('Microsoft.WinGet.CommandNotFound', 'Install module for current user')) {
-            try {
-                Install-Module -Name Microsoft.WinGet.CommandNotFound -Scope CurrentUser -Force
-            } catch {
-                throw $_
-            }
-            try {
-                # Might need to  remove this to avoid errors during PSPreworkout installation.
-                Import-Module -Name Microsoft.WinGet.CommandNotFound -ErrorAction SilentlyContinue
-            } catch [System.InvalidOperationException] {
-                Write-Warning -Message "Received the error `"$_`" while importing the 'Microsoft.WinGet.CommandNotFound module. The module may have already been installed and imported in the current session. This can usually be ignored.`n"
-            } # end try/catch block
-        }
+    if (-not $PSCmdlet.ShouldProcess($moduleName, 'Install if missing, enable required features and import when ready for the current user')) {
+        return
+    }
 
-        # To Do: Check if already enabled:
-        if ($PSCmdlet.ShouldProcess('PowerShell experimental features', 'Enable command-not-found suggestions')) {
-            Enable-ExperimentalFeature -Name 'PSFeedbackProvider' -ErrorAction SilentlyContinue
-            Enable-ExperimentalFeature -Name 'PSCommandNotFoundSuggestion' -ErrorAction SilentlyContinue
-        }
-    } # end process block
+    # Stop even if a setup command itself cannot be resolved.
+    $ErrorActionPreference = 'Stop'
 
-    end {
-        Write-Information -MessageData "`nThe WinGetCommandNotFound utility has been installed. Be sure to add it to your PowerShell profile with `Import-Module Microsoft.WinGet.CommandNotFound`.`n`nYou may also run <https://github.com/microsoft/PowerToys/blob/main/src/settings-ui/Settings.UI/Assets/Settings/Scripts/EnableModule.ps1> to perform this step automatically.`n" -InformationAction Continue
-    } # end end block
+    # Features disappear from the experimental list when they become mainstream.
+    $requiredFeatures = 'PSFeedbackProvider', 'PSCommandNotFoundSuggestion'
+    $disabledFeatures = @(Get-ExperimentalFeature -ErrorAction Stop | Where-Object {
+        $_.Name -in $requiredFeatures -and -not $_.Enabled
+    })
 
-} # end function Install-CommandNotFoundUtility
+    $loadedModule = Get-Module -Name $moduleName -ErrorAction Stop
+    if (-not $loadedModule -and -not (Get-Module -Name $moduleName -ListAvailable -ErrorAction Stop)) {
+        Install-Module -Name $moduleName -Scope CurrentUser -Force -Confirm:$false -ErrorAction Stop
+    }
+
+    if ($disabledFeatures.Count -gt 0) {
+        Enable-ExperimentalFeature -Name $disabledFeatures.Name -Scope CurrentUser -Confirm:$false -ErrorAction Stop
+        Write-Information -MessageData 'Restart PowerShell and run Install-CommandNotFoundUtility again to load suggestions.' -InformationAction Continue
+        return
+    }
+
+    if (-not $loadedModule) {
+        Import-Module -Name $moduleName -Global -ErrorAction Stop
+    }
+    Write-Information -MessageData "$moduleName is loaded. To load it in future sessions, add 'Import-Module $moduleName' to your PowerShell profile." -InformationAction Continue
+}
