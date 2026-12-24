@@ -29,17 +29,18 @@ This cmdlet has no aliases.
 
 ## DESCRIPTION
 
-Get available type accelerators.
-These can be useful when trying to find or remember the different type accelerators
-that are available to use in PowerShell.
+A type accelerator is a short name for a .NET type. By default, this command lists all type accelerators
+available in the current PowerShell session. If no names match, the command returns no results.
 
 ## EXAMPLES
 
 ### EXAMPLE 1
 
 ```powershell
-Get-TypeAccelerator -Name ADSI
+Get-TypeAccelerator -Name int
 ```
+
+Get the accelerator for System.Int32.
 
 ### EXAMPLE 2
 
@@ -53,7 +54,7 @@ Get all type accelerators that begin with the string "ps".
 
 ### -Name
 
-The name of a specific type accelerator to get.
+The accelerator name or wildcard pattern to match. Matching is case-insensitive.
 
 ```yaml
 Type: System.String
@@ -69,7 +70,7 @@ ParameterSets:
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
-HelpMessage: ''
+HelpMessage: Enter an accelerator name or wildcard pattern, such as int or ps*.
 ```
 
 ### CommonParameters
@@ -83,9 +84,9 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## OUTPUTS
 
-### Object
+### PSTypeAccelerator
 
-Each result pairs a type accelerator name with its full type name.
+Each result includes the accelerator name (Name), the full .NET type name as a string (Type), and the PowerShell version (PSVersion).
 
 ## NOTES
 
