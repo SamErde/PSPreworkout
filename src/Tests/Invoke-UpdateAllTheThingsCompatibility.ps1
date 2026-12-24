@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Runs the focused compatibility tests for Update-AllTheThings, Get-PowerShellPortable, and Get-HashtableValueType.
+Runs the focused compatibility tests for Update-AllTheThings, Get-HashtableValueType, Get-PowerShellPortable, and Test-IsElevated.
 
 .DESCRIPTION
 Installs the supported Pester version when necessary and runs the focused test
@@ -32,6 +32,7 @@ $Configuration = New-PesterConfiguration
 $Configuration.Run.Path = @(
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Get-HashtableValueType.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Get-PowerShellPortable.Tests.ps1')
+    (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Test-IsElevated.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Update-AllTheThings.Contract.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Update-AllTheThings.Cli.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Update-AllTheThings.WinGet.Tests.ps1')
