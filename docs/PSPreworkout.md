@@ -69,7 +69,7 @@ Set Windows Terminal as the current user's default terminal.
 Set environment variables.
 
 ### [Show-LoadedAssembly](Show-LoadedAssembly.md)
-Show all assemblies loaded in PowerShell.
+Show loaded PowerShell assemblies that have a file location.
 
 ### [Show-WithoutEmptyProperty](Show-WithoutEmptyProperty.md)
 Show an object without its empty properties.

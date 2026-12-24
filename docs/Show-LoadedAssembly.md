@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: https://day3bits.com/PSPreworkout/Show-LoadedAssembly
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/24/2026
 PlatyPS schema version: 2024-05-01
 title: Show-LoadedAssembly
 ---
@@ -13,7 +13,7 @@ title: Show-LoadedAssembly
 
 ## SYNOPSIS
 
-Show all assemblies loaded in PowerShell.
+Show loaded PowerShell assemblies that have a file location.
 
 ## SYNTAX
 
@@ -31,7 +31,9 @@ This cmdlet has the following aliases:
 
 ## DESCRIPTION
 
-Show all assemblies loaded in PowerShell.
+Returns one summary for each assembly from `Get-LoadedAssembly`, in the same order.
+Each summary includes the assembly name, version, location, global assembly cache
+status and trust status.
 
 ## EXAMPLES
 
@@ -41,7 +43,7 @@ Show all assemblies loaded in PowerShell.
 Show-LoadedAssembly
 ```
 
-Shows a simple list of all loaded assemblies.
+Returns one summary per loaded assembly that has a file location.
 
 ### EXAMPLE 2
 
@@ -49,13 +51,16 @@ Shows a simple list of all loaded assemblies.
 Show-LoadedAssembly -GridView
 ```
 
-Shows a list of all loaded assemblies in a grid view.
+Displays the summaries in a grid when available and returns every summary once.
 
 ## PARAMETERS
 
 ### -GridView
 
-Show the results in a grid view.
+Also display the summaries in a grid. PowerShell 7 prefers `Out-ConsoleGridView`
+and falls back to `Out-GridView` on Windows. Windows PowerShell 5.1 uses `Out-GridView`.
+If the grid is unavailable or fails, the command warns and still returns the summaries.
+Selecting rows in the grid does not filter the pipeline output.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -85,9 +90,10 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## OUTPUTS
 
-### System.Object
+### System.Management.Automation.PSCustomObject
 
-Each result includes the assembly name, version, location and trust information.
+Each summary has five properties, `Name` (String), `Version` (Version), `Location` (String),
+`GlobalAssemblyCache` (Boolean) and `IsFullyTrusted` (Boolean).
 
 ## NOTES
 
