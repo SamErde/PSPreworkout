@@ -125,7 +125,7 @@ function Invoke-UpdateTarget {
             $Result.Message = 'Linux upgrades require -AcceptPrompts in unattended mode.'
         } elseif ($name -in 'Homebrew', 'Copilot') {
             $Result.Message = 'This tool may prompt for input. Run it interactively.'
-        } elseif ($name -eq 'Chocolatey' -and -not (Test-IsElevated)) {
+        } elseif ($name -eq 'Chocolatey' -and -not (Test-IsElevated -Detailed:$false)) {
             $Result.Message = 'Unattended Chocolatey updates require elevation.'
         }
     }

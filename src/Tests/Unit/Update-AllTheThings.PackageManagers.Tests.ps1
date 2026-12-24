@@ -16,6 +16,22 @@ Describe 'Update-AllTheThings package managers' {
         Mock Write-Progress
     }
 
+    It 'requests Booleans even when a profile defaults elevation checks to detailed output' {
+        $PSDefaultParameterValues = @{ 'Test-IsElevated:Detailed' = $true }
+        Mock Test-IsElevated {
+            if ($Detailed) { return [PSCustomObject]@{ IsElevated = $false } }
+            return $false
+        }
+
+        Update-AllTheThings -Only Apt -Confirm:$false
+        $Result = Update-AllTheThings -Only Chocolatey -NonInteractive -PassThru
+
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 2 -ParameterFilter { $Name -eq 'sudo' }
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 0 -ParameterFilter { $Name -eq 'choco' }
+        $Result.Status | Should -Be 'Skipped'
+        $Result.Message | Should -Match 'elevation'
+    }
+
     It 'runs only apt as root with acceptance' {
         Update-AllTheThings -Only Apt -AcceptPrompts -NonInteractive
         Should -Invoke Invoke-UpdateNativeCommand -Exactly 2

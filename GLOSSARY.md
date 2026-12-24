@@ -24,6 +24,10 @@ An **unattended run** alone grants no such permission.
 The outcome of processing an **update target**, including the reason when an update was skipped or failed.
 Completing an update check does not imply that a new version was installed.
 
+**Elevated shell**
+A shell whose current Windows access token has the Administrators role enabled, or whose effective
+user ID is zero on macOS or Linux. Permission to request higher privileges alone does not qualify.
+
 **Empty property**
 In `Show-WithoutEmptyProperty`, a property whose value evaluates to false in PowerShell.
 This includes zero, `$false` and `$null`.

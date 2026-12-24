@@ -15,7 +15,7 @@ function Invoke-LinuxPackageUpdate {
 
     $command = $Name
     $prefix = @()
-    if (-not (Test-IsElevated)) {
+    if (-not (Test-IsElevated -Detailed:$false)) {
         $command = 'sudo'
         if ($NonInteractive) {
             $prefix += '-n'
