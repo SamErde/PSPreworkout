@@ -20,8 +20,8 @@ Update selected PowerShell resources, packages and command-line tools.
 ### __AllParameterSets
 
 ```
-Update-AllTheThings [-SkipModules] [-SkipScripts] [-SkipHelp] [-SkipWinGet] [-IncludeChocolatey]
- [-AcceptPrompts] [-Only <String[]>] [-NonInteractive] [-PassThru] [-WhatIf] [-Confirm]
+Update-AllTheThings [[-Only] <string[]>] [-SkipModules] [-SkipScripts] [-SkipHelp] [-SkipWinGet]
+ [-IncludeChocolatey] [-AcceptPrompts] [-NonInteractive] [-PassThru] [-WhatIf] [-Confirm]
  [<CommonParameters>]
 ```
 
@@ -201,7 +201,7 @@ SupportsWildcards: false
 Aliases: []
 ParameterSets:
 - Name: (All)
-  Position: Named
+  Position: 0
   IsRequired: false
   ValueFromPipeline: false
   ValueFromPipelineByPropertyName: false
