@@ -70,7 +70,9 @@ HelpMessage: ''
 
 ### -Font
 
-The font to use for your consoles (PowerShell, Windows PowerShell, git bash, etc.)
+The font family for the current user's Windows Console Host default and existing application
+settings. This leaves Windows Terminal profiles unchanged. If a font update fails, earlier
+changes remain in place and initialization continues with a warning.
 
 ```yaml
 Type: System.String

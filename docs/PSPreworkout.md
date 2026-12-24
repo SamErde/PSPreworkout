@@ -60,7 +60,7 @@ Create a new advanced function from a template.
 Convert an object to JSON and write it to a file.
 
 ### [Set-ConsoleFont](Set-ConsoleFont.md)
-Set the font for your consoles in Windows.
+Set the default and per-application fonts for Windows Console Host.
 
 ### [Set-DefaultTerminal](Set-DefaultTerminal.md)
 Configure the default terminal for Windows.
