@@ -49,7 +49,8 @@ function Test-IsElevated {
     }
 
     # The standalone script has no telemetry helper. Ignore any caller function of that name.
-    if ($MyInvocation.MyCommand.ModuleName -eq 'PSPreworkout') {
+    $FullLanguage = $ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage'
+    if ($FullLanguage -and $MyInvocation.MyCommand.ModuleName -eq 'PSPreworkout') {
         # A profile can wrap a command used by telemetry with a native executable.
         $Variables = $ExecutionContext.SessionState.PSVariable
         $ExitVariable = $Variables.Get('global:LASTEXITCODE')
@@ -114,7 +115,9 @@ function Test-IsElevated {
                         $Method = '/proc/self/status'
                     }
                 } catch {
-                    $PSCmdlet.WriteVerbose('Unable to read the effective UID from procfs. Trying the system id command.')
+                    if ($FullLanguage) {
+                        $PSCmdlet.WriteVerbose('Unable to read the effective UID from procfs. Trying the system id command.')
+                    }
                 }
             }
 
@@ -157,9 +160,14 @@ function Test-IsElevated {
         $Reason = "Unable to determine elevation on $Platform. $($_.Exception.Message)"
     }
 
-    $PSCmdlet.WriteVerbose("$Platform ($Method) - $Reason")
+    $Message = "$Platform ($Method) - $Reason"
+    if ($FullLanguage) {
+        $PSCmdlet.WriteVerbose($Message)
+    } else {
+        Microsoft.PowerShell.Utility\Write-Verbose $Message
+    }
     if ($Detailed) {
-        return [PSCustomObject]@{
+        $Properties = [ordered]@{
             IsElevated   = $IsElevated
             Status       = $Status
             Platform     = $Platform
@@ -167,6 +175,10 @@ function Test-IsElevated {
             Reason       = $Reason
             EffectiveUid = $EffectiveUid
         }
+        if ($FullLanguage) {
+            return [PSCustomObject]$Properties
+        }
+        return Microsoft.PowerShell.Utility\New-Object -TypeName PSObject -Property $Properties
     }
     return $IsElevated
 }

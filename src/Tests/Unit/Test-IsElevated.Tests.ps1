@@ -32,6 +32,40 @@ Describe 'Test-IsElevated' {
         $Result[0] | Should -Be $Expected
     }
 
+    It 'preserves quiet Boolean and detailed output in a constrained child process' {
+        $Shell = (Get-Process -Id $PID).Path
+        $Probe = @'
+$ErrorActionPreference = 'Stop'
+$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'
+Import-Module ./src/PSPreworkout/PSPreworkout.psd1
+foreach ($Source in 'Module', 'Standalone') {
+    if ($Source -eq 'Standalone') {
+        Remove-Module PSPreworkout
+        . ./Scripts/Update-AllTheThings.ps1
+    }
+    $global:LASTEXITCODE = 37
+    $Result = @(Test-IsElevated *>&1)
+    $Detail = Test-IsElevated -Detailed
+    if ($Result.Count -ne 1 -or $Result[0] -isnot [bool] -or $Detail.IsElevated -ne $Result[0] -or
+        $Detail.Status -notin 'Unknown', 'Elevated', 'NotElevated' -or $LASTEXITCODE -ne 37) {
+        throw 'Unexpected constrained result.'
+    }
+    if ($Detail.Status -eq 'Unknown' -and $Result[0]) { throw 'Unknown must return false.' }
+    if ($IsLinux -and $Detail.Method -ne '/proc/self/status') { throw 'Expected Linux process credentials.' }
+    $Source + ' verified'
+}
+'@
+        Push-Location (Join-Path $PSScriptRoot '../../..')
+        try {
+            $Output = & $Shell -NoProfile -NonInteractive -Command $Probe 2>&1
+            $LASTEXITCODE | Should -Be 0 -Because ($Output -join ' ')
+            $Output | Should -Contain 'Module verified'
+            $Output | Should -Contain 'Standalone verified'
+        } finally {
+            Pop-Location
+        }
+    }
+
     It 'preserves the last native exit code' {
         # A profile logger can invoke another native command, even when telemetry is disabled.
         Mock Write-Verbose -ModuleName PSPreworkout { $global:LASTEXITCODE = 1 }
