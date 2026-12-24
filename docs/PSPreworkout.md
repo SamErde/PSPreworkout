@@ -27,7 +27,7 @@ Retrieves the value of an environment variable.
 Get the object type of each value in a hashtable.
 
 ### [Get-LoadedAssembly](Get-LoadedAssembly.md)
-Get all assemblies loaded in PowerShell.
+Get loaded assemblies that have a file location, sorted by full name.
 
 ### [Get-ModulesWithUpdate](Get-ModulesWithUpdate.md)
 Get a list of installed PowerShell modules that have updates available in their source repository.
