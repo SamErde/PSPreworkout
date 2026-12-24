@@ -30,6 +30,7 @@ Import-Module -Name Pester -RequiredVersion $PesterVersion -Force
 
 $Configuration = New-PesterConfiguration
 $Configuration.Run.Path = @(
+    (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Test-IsElevated.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Update-AllTheThings.Contract.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Update-AllTheThings.Cli.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Update-AllTheThings.WinGet.Tests.ps1')
