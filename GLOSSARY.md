@@ -23,3 +23,7 @@ An **unattended run** alone grants no such permission.
 **Update result**
 The outcome of processing an **update target**, including the reason when an update was skipped or failed.
 Completing an update check does not imply that a new version was installed.
+
+**Empty property**
+In `Show-WithoutEmptyProperty`, a property whose value evaluates to false in PowerShell.
+This includes zero, `$false` and `$null`.
