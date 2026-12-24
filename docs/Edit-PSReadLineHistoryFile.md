@@ -13,7 +13,7 @@ title: Edit-PSReadLineHistoryFile
 
 ## SYNOPSIS
 
-Edit the PSReadLine History File
+Edit the PSReadLine history file.
 
 ## SYNTAX
 
@@ -31,9 +31,10 @@ This cmdlet has the following aliases:
 
 ## DESCRIPTION
 
-Use this function to edit the PSReadLine history file.
-This may be useful if you want to reset some of your
-autocomplete suggestions or remove commands that did not work.
+Opens the history file configured in PSReadLine. This can be useful for removing commands from future history-based
+suggestions. The command uses the VS Code launcher when the `code` command is available. Otherwise, it uses the
+system's default file handler. If the configured history file does not exist, the command reports an error before
+launching an editor.
 
 ## EXAMPLES
 
@@ -57,5 +58,8 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## OUTPUTS
 
 ## NOTES
+
+The filesystem may report that a symbolic link exists even when its target is missing. In that case, the editor
+handles the missing target.
 
 ## RELATED LINKS

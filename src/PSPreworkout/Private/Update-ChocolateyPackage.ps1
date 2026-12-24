@@ -28,7 +28,7 @@ function Update-ChocolateyPackage {
     Write-UpdateAllTheThingsProgress -CurrentOperation 'Updating Chocolatey Packages' -PercentComplete 98
     Write-Information '[9] Updating Chocolatey Packages' -InformationAction Continue
 
-    if (Test-IsElevated) {
+    if (Test-IsElevated -Detailed:$false) {
         if ($PSCmdlet.ShouldProcess('Chocolatey features', 'Enable global confirmation and disable non-elevated warnings')) {
             Invoke-UpdateNativeCommand -Name 'choco' -ArgumentList @(
                 'feature', 'enable', '-n=allowGlobalConfirmation'

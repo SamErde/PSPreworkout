@@ -31,7 +31,8 @@ This cmdlet has no aliases.
 
 This function retrieves the object type information of each value in a hashtable and returns
 System.Reflection.TypeInfo objects with additional ItemKey properties for identification.
-Results can be filtered to a specific key using the Key parameter.
+Results are sorted by key for each input hashtable. Entries with null values are skipped.
+Use the Key parameter to look up one entry.
 
 ## EXAMPLES
 
@@ -93,11 +94,9 @@ HelpMessage: ''
 
 ### -Key
 
-Optional.
-Specify a specific hashtable key to get the type information for only that key's value.
-If not specified, type information for all keys will be returned.
-Tab completion is available
-for this parameter based on the keys in the provided hashtable.
+A nonempty string key to look up using the hashtable's own key comparer. `ItemKey` uses the
+supplied spelling for a filtered result. A missing key produces a warning. Tab completion
+suggests nonempty string keys when PowerShell can resolve the Hashtable argument.
 
 ```yaml
 Type: System.String
