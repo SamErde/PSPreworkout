@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: ''
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/24/2026
 PlatyPS schema version: 2024-05-01
 title: Get-ModulesWithUpdate
 ---
@@ -20,7 +20,7 @@ Get a list of installed PowerShell modules that have updates available in their 
 ### __AllParameterSets
 
 ```
-Get-ModulesWithUpdate [[-Name] <List`1[string]>] [-PassThru] [<CommonParameters>]
+Get-ModulesWithUpdate [[-Name] <List`1[string]>] [-Provider <String>] [-PassThru] [<CommonParameters>]
 ```
 
 ## ALIASES
@@ -29,40 +29,64 @@ This cmdlet has no aliases.
 
 ## DESCRIPTION
 
-This function retrieves a list of installed PowerShell modules and checks for updates available in their source
-repository (e.g.: PowerShell Gallery or MAR).
+Checks the newest CurrentUser installation of each module, falling back to AllUsers only when
+there is no user copy. Stable installations receive stable updates. Prereleases also qualify
+for later prereleases and the stable release of the same version.
 
-If a pre-release version is installed, it checks the repository for a newer pre-release version or an equivalent
-(or higher) stable version.
-Otherwise, it only checks for stable updates.
+The command batches lookups for the public PowerShell Gallery. Other repositories and missing
+batch results use the selected package manager. The command warns and skips a module when its
+saved repository location is missing or differs from the registered source at the start of the check.
+PSResourceGet also checks the recorded name. PowerShellGet resolves the repository name from current
+registrations, so a renamed repository can still match the same saved location. If PowerShellGet supplies
+no name, exactly one registration must match that location.
 
 ## EXAMPLES
 
 ### EXAMPLE 1
 
 ```powershell
-Get-ModulesWithUpdate
+Get-ModulesWithUpdate -PassThru
 ```
 
-This command retrieves all installed PowerShell modules and checks for updates in their source repository.
+Show available updates and return one object per module.
 
 ### EXAMPLE 2
 
 ```powershell
-Get-ModulesWithUpdate -PassThru
+Get-ModulesWithUpdate -Name Pester, PSScriptAnalyzer -Provider PSResourceGet | Update-PSResource -WhatIf
 ```
 
-This command checks all installed modules for updates. It returns module details to the pipeline and displays
-console output about available updates.
+Preview updates by name with PSResourceGet.
 
 ### EXAMPLE 3
 
 ```powershell
-Get-ModulesWithUpdate -Name 'Pester', 'PSScriptAnalyzer' -PassThru | Update-PSResource
+Get-ModulesWithUpdate -Name 'Az.*' -Provider PowerShellGet | Update-Module -WhatIf
 ```
 
-This command checks specific modules for updates, displays console output about available updates, and pipes the
-results to Update-PSResource.
+Preview updates by name with PowerShellGet.
+
+### EXAMPLE 4
+
+```powershell
+Get-ModulesWithUpdate -Provider PSResourceGet | ForEach-Object {
+    Update-PSResource -Name $_.Name -Repository $_.Repository -Scope $_.Scope -Prerelease:$_.IsOnlinePrerelease -WhatIf
+}
+```
+
+Preview each update with its selected scope, repository and release channel.
+
+### EXAMPLE 5
+
+```powershell
+Get-ModulesWithUpdate -Provider PowerShellGet | Where-Object Scope -NE Unknown | ForEach-Object {
+    Update-Module -Name $_.Name -Scope $_.Scope -AllowPrerelease:$_.IsOnlinePrerelease -WhatIf
+}
+```
+
+Preview updates with explicit scope and prerelease options in PowerShellGet 2.x.
+
+After a successful update, run Update-Help with the module name if the module supports updatable help.
 
 ## PARAMETERS
 
@@ -89,11 +113,36 @@ AcceptedValues: []
 HelpMessage: ''
 ```
 
+### -Provider
+
+Choose the package manager for discovery and repository lookup. Auto prefers PSResourceGet
+and falls back to PowerShellGet when the required PSResourceGet commands are unavailable.
+The command does not install a package manager.
+
+```yaml
+Type: System.String
+DefaultValue: Auto
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues:
+- Auto
+- PSResourceGet
+- PowerShellGet
+HelpMessage: ''
+```
+
 ### -PassThru
 
-Display console output while returning module objects to the pipeline.
-When specified, the function
-will show available updates in the console and also return module objects for further processing.
+Show version changes and one reminder about Update-Help when updates are found.
+The objects returned to the pipeline are the same with or without this switch.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -127,26 +176,31 @@ Supply the module names to check for updates.
 
 ## OUTPUTS
 
-### System.Management.Automation.PSObject
+### PSPreworkout.ModuleInfo
 
-Each result describes an installed module and the newer version available from its repository.
+Each object includes Name, Provider, Scope, InstalledLocation, Repository, Version, OnlineVersion,
+FullVersion, OnlineFullVersion, IsInstalledPrerelease, IsOnlinePrerelease and UpdateAvailable.
+Use FullVersion and OnlineFullVersion for display, including prerelease labels.
+Description, Author, CompanyName, Copyright, PublishedDate and InstalledDate describe the installation
+when the provider supplies them.
 
 ## NOTES
 
-This function uses Microsoft.PowerShell.PSResourceGet cmdlets for improved performance and functionality over the
-PowerShellGet module's cmdlets.
-The required module will be automatically installed if not present.
+Both update commands bind Name. A direct pipeline uses the updater's defaults for scope, repository
+and release channel. It does not pin the reported version. Review the preview before removing
+`-WhatIf`. The updater can ask you to confirm repository trust even during a preview.
 
-Scope Priority: The function prioritizes CurrentUser scope modules over AllUsers scope modules, which matches
-PowerShell's own behavior for importing or updating modules.
-When a module is installed in both scopes, it checks
-for updates against the CurrentUser version since that's what PowerShell would load by default.
-Use -Verbose to see
-which version and scope is being used for each module.
+Update-Module selects its own source and accepts no repository parameter. When copies come from
+different repositories, even an explicit `-Scope` controls the destination only. Verify the source
+before updating or use Update-PSResource with a repository registered in PSResourceGet.
 
-To Do:
-- Batch and "paginate" online checks to speed up.
-Find-PSResource can return multiple results in one request.
-- Add parameter for specifying specific repositories to check.
+The command queries each scope separately with PSResourceGet. PowerShellGet uses the standard module roots
+for the current platform. When PowerShellGet omits the path, the command looks for a unique matching
+version directory. If Scope is Unknown, verify the installation manually before choosing a scope. Updating AllUsers
+may require elevated permissions. PowerShellGet needs NuGet provider 2.8.5.201 or later
+for Find-Module. Prerelease lookups with Find-Module require PowerShellGet 2.x with `-AllowPrerelease`.
+
+After successfully updating a module that supports updatable help, you can run
+`Update-Help -Module <name>` separately. Checking for updates never runs Update-Help.
 
 ## RELATED LINKS
