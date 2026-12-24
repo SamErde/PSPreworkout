@@ -190,6 +190,28 @@ Describe 'Out-JsonFile' {
         Get-Content -LiteralPath target.json | Should -BeExactly 'original'
     }
 
+    It 'preserves the file when conversion fails under the default error preference' {
+        $path = Join-Path $TestDrive 'original.json'
+        [System.IO.File]::WriteAllText($path, 'original')
+
+        # A caller's try/catch (including Should -Throw) changes how PowerShell propagates the error.
+        $shell = [powershell]::Create()
+        try {
+            $null = $shell.AddScript({
+                param($Manifest, $Path)
+                Import-Module $Manifest -ErrorAction Stop
+                Out-JsonFile -Object @{ 1 = 'invalid key' } -FilePath $Path
+            }).AddArgument("$PSScriptRoot/../../PSPreworkout/PSPreworkout.psd1").AddArgument($path)
+
+            $shell.Invoke() | Should -BeNullOrEmpty
+            $shell.Streams.Error.Count | Should -Be 1
+            $shell.Streams.Error[0].FullyQualifiedErrorId | Should -BeLike 'NonStringKeyInDictionary,*'
+            [System.IO.File]::ReadAllText($path) | Should -BeExactly 'original'
+        } finally {
+            $shell.Dispose()
+        }
+    }
+
     It 'leaves the file intact on invalid depth or serialization failure' {
         $path = Join-Path $TestDrive 'keep.json'
         [System.IO.File]::WriteAllText($path, 'original')

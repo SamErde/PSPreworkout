@@ -135,8 +135,13 @@ function Out-JsonFile {
             $value = $records[0]
         }
 
-        # Complete serialization before opening an existing file for writing.
-        $json = ConvertTo-Json -InputObject $value -Depth $Depth -ErrorAction Stop
+        # Without a local catch, a conversion error can end only the assignment and leave the write running.
+        try {
+            $json = ConvertTo-Json -InputObject $value -Depth $Depth -ErrorAction Stop
+        } catch {
+            $PSCmdlet.ThrowTerminatingError($_)
+        }
+
         Out-File -LiteralPath $outFile -InputObject $json -Force -ErrorAction Stop
     }
 }
