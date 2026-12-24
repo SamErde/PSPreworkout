@@ -51,8 +51,8 @@ function Install-CommandNotFoundUtility {
     # Features disappear from the experimental list when they become mainstream.
     $requiredFeatures = 'PSFeedbackProvider', 'PSCommandNotFoundSuggestion'
     $disabledFeatures = @(Get-ExperimentalFeature -ErrorAction Stop | Where-Object {
-        $_.Name -in $requiredFeatures -and -not $_.Enabled
-    })
+            $_.Name -in $requiredFeatures -and -not $_.Enabled
+        })
 
     $loadedModule = Get-Module -Name $moduleName -ErrorAction Stop
     if (-not $loadedModule -and -not (Get-Module -Name $moduleName -ListAvailable -ErrorAction Stop)) {
