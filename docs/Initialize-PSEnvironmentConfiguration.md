@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: https://day3bits.com/PSPreworkout/Initialize-PSEnvironmentConfiguration
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/24/2026
 PlatyPS schema version: 2024-05-01
 title: Initialize-PSEnvironmentConfiguration
 ---
@@ -34,6 +34,8 @@ This cmdlet has the following aliases:
 ## DESCRIPTION
 
 Install supporting packages, configure git, and set your console font with this function.
+On Windows, set Windows Terminal as the default terminal only if its packaged wt.exe is present.
+If a write fails, setup attempts to restore the previous terminal preferences.
 
 ## EXAMPLES
 
