@@ -18,6 +18,21 @@ Describe 'Update-AllTheThings package-manager helpers' {
         Mock Write-UpdateAllTheThingsProgress
     }
 
+    It 'requests Booleans even when a profile defaults elevation checks to detailed output' {
+        $PSDefaultParameterValues = @{ 'Test-IsElevated:Detailed' = $true }
+        $script:AvailableCommands = @('apt', 'choco')
+        Mock Test-IsElevated {
+            if ($Detailed) { return [PSCustomObject]@{ IsElevated = $false } }
+            return $false
+        }
+
+        Update-LinuxPackage -Confirm:$false
+        Update-ChocolateyPackage -Include -Confirm:$false
+
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 2 -ParameterFilter { $Name -eq 'sudo' }
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 0 -ParameterFilter { $ArgumentList[0] -eq 'feature' }
+    }
+
     Context 'Linux package updates' {
         It 'updates apt non-interactively without sudo when elevated' {
             $script:AvailableCommands = @('apt')
