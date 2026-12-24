@@ -84,6 +84,7 @@ function Out-JsonFile {
 
         # Anchor relative paths to the last FileSystem location, even when running from another provider.
         $paths = $ExecutionContext.SessionState.Path
+        $location = Get-Location -PSProvider FileSystem
         $FilePath = $FilePath -replace '^(?:Microsoft\.PowerShell\.Core\\)?FileSystem::', ''
         # Reject directory syntax before normalization can turn 'file/.' into 'file'.
         if ($FilePath -match '(^|[\\/])\.{0,2}$') {
@@ -91,14 +92,28 @@ function Out-JsonFile {
         }
         if ($FilePath -match '^~([\\/]|$)') {
             $FilePath = $HOME + $FilePath.Substring(1)
-        } elseif (!$paths.IsPSAbsolute($FilePath, [ref]$null)) {
-            $location = Get-Location -PSProvider FileSystem
-            $basePath = if ($location.Drive) { $location.Path } else { $location.ProviderPath }
+        } elseif ($paths.CurrentLocation.Provider.Name -ne 'FileSystem' -and
+            !$paths.IsPSAbsolute($FilePath, [ref]$null) -and $FilePath -notmatch '^[\\/]{2}') {
+            # On Windows, a single leading separator starts at the drive root. Leave UNC paths intact.
+            if ($FilePath -match '^[\\/]') {
+                $basePath = if ($location.Drive) {
+                    "$($location.Drive.Name):\"
+                } else {
+                    [System.IO.Path]::GetPathRoot($location.ProviderPath)
+                }
+            } else {
+                $basePath = if ($location.Drive) { $location.Path } else { $location.ProviderPath }
+            }
             $FilePath = Join-Path -Path $basePath -ChildPath $FilePath
         }
 
         $provider = $drive = $null
         $outFile = $paths.GetUnresolvedProviderPathFromPSPath($FilePath, [ref]$provider, [ref]$drive)
+        # A caller-local drive may hide a different drive with the same name inside the module.
+        if ($drive -and $location.Drive -and $drive.Name -eq $location.Drive.Name -and
+            ![object]::ReferenceEquals($drive, $location.Drive)) {
+            throw "Cannot resolve the current FileSystem drive '$($drive.Name)' in this scope."
+        }
         if ($provider.Name -ne 'FileSystem' -or
             [string]::IsNullOrWhiteSpace([System.IO.Path]::GetFileName($outFile)) -or
             (Test-Path -LiteralPath $outFile -PathType Container)) {

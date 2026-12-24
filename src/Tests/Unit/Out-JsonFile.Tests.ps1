@@ -109,6 +109,64 @@ Describe 'Out-JsonFile' {
         Get-Content -LiteralPath "$TestDrive/qualified.json" | Should -BeExactly '9'
     }
 
+    It 'keeps a leading separator anchored to the filesystem root' {
+        $target = Join-Path $TestDrive 'rooted.json'
+        # On Windows remove the drive letter to exercise a path like \Temp\rooted.json.
+        $rooted = $target -replace '^[A-Za-z]:', ''
+        Set-Location Env:
+        Out-JsonFile 11 $rooted
+        Get-Content -LiteralPath $target | Should -BeExactly '11'
+    }
+
+    It 'preserves the root of a custom Windows drive' -Skip:([System.IO.Path]::DirectorySeparatorChar -ne '\') {
+        $root = New-Item -ItemType Directory -Path "$TestDrive/mapped"
+        New-PSDrive -Name JsonTest -PSProvider FileSystem -Root $root.FullName -Scope Global -ErrorAction Stop | Out-Null
+        try {
+            Set-Content -LiteralPath "$TestDrive/outside.json" -Value 'original'
+            Set-Location JsonTest:/
+            Set-Location Env:
+            Out-JsonFile 12 '\inside.json'
+            Get-Content -LiteralPath "$root/inside.json" | Should -BeExactly '12'
+            { Out-JsonFile 13 '\..\outside.json' } | Should -Throw
+            Get-Content -LiteralPath "$TestDrive/outside.json" | Should -BeExactly 'original'
+        } finally {
+            Set-Location -LiteralPath $TestDrive
+            Remove-PSDrive -Name JsonTest -Scope Global
+        }
+    }
+
+    It 'protects a shadowed drive when the drives share a root (<SameRoot>)' -ForEach @(
+        @{ SameRoot = $false }
+        @{ SameRoot = $true }
+    ) {
+        $localRoot = New-Item -ItemType Directory -Path "$TestDrive/local-$SameRoot"
+        $driveRoot = if ($SameRoot) { $TestDrive } else { $localRoot.FullName }
+        $workingPath = if ($SameRoot) { "JsonOuter:/local-$SameRoot" } else { 'JsonOuter:/' }
+        $outerFile = Join-Path $TestDrive 'sentinel.json'
+        Set-Content -LiteralPath $outerFile -Value 'original'
+        New-PSDrive -Name JsonOuter -PSProvider FileSystem -Root $TestDrive -Scope Global -ErrorAction Stop | Out-Null
+        try {
+            & {
+                New-PSDrive -Name JsonOuter -PSProvider FileSystem -Root $driveRoot -Scope Local | Out-Null
+                Push-Location -LiteralPath $workingPath
+                try {
+                    Out-JsonFile 14 'sentinel.json'
+                    Get-Content -LiteralPath "$localRoot/sentinel.json" | Should -BeExactly '14'
+                    { Out-JsonFile 15 'JsonOuter:sentinel.json' } | Should -Throw
+                    { Out-JsonFile 15 'JsonOuter:/sentinel.json' } | Should -Throw
+                    Set-Location Env:
+                    { Out-JsonFile 15 'JsonOuter:sentinel.json' } | Should -Throw
+                    { Out-JsonFile 15 'sentinel.json' } | Should -Throw
+                } finally {
+                    Pop-Location
+                }
+            }
+            Get-Content -LiteralPath $outerFile | Should -BeExactly 'original'
+        } finally {
+            Remove-PSDrive -Name JsonOuter -Scope Global
+        }
+    }
+
     It 'resolves relative paths from a provider-qualified filesystem location' {
         Set-Location -LiteralPath "FileSystem::$TestDrive"
         Out-JsonFile 10 'qualified-location.json'
