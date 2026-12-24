@@ -63,7 +63,7 @@ Convert an object to JSON and write it to a file.
 Set the font for your consoles in Windows.
 
 ### [Set-DefaultTerminal](Set-DefaultTerminal.md)
-Configure the default terminal for Windows.
+Set Windows Terminal as the current user's default terminal.
 
 ### [Set-EnvironmentVariable](Set-EnvironmentVariable.md)
 Set environment variables.

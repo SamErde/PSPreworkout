@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: ''
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/24/2026
 PlatyPS schema version: 2024-05-01
 title: Set-DefaultTerminal
 ---
@@ -13,7 +13,7 @@ title: Set-DefaultTerminal
 
 ## SYNOPSIS
 
-Configure the default terminal for Windows.
+Set Windows Terminal as the current user's default terminal.
 
 ## SYNTAX
 
@@ -29,16 +29,26 @@ This cmdlet has no aliases.
 
 ## DESCRIPTION
 
-This function sets that default terminal in Windows to your choice of Windows PowerShell, PowerShell, Command Prompt,
-or Windows Terminal (default).
+Saves the Windows Terminal preference on Windows, even before Windows Terminal is installed.
+This changes the terminal host for console applications. It leaves the shell and default profile unchanged.
 
 ## EXAMPLES
 
 ### EXAMPLE 1
 
 ```powershell
+Set-DefaultTerminal -WhatIf
+```
+
+Preview the change without opening or creating the registry key.
+
+### EXAMPLE 2
+
+```powershell
 Set-DefaultTerminal -Name 'WindowsTerminal'
 ```
+
+Save the preference for the current user.
 
 ## PARAMETERS
 
@@ -66,7 +76,7 @@ HelpMessage: ''
 
 ### -Name
 
-The name of the application to use as the default terminal in Windows.
+The only supported value is WindowsTerminal, which is also the default.
 
 ```yaml
 Type: System.String
@@ -81,7 +91,8 @@ ParameterSets:
   ValueFromPipelineByPropertyName: false
   ValueFromRemainingArguments: false
 DontShow: false
-AcceptedValues: []
+AcceptedValues:
+- WindowsTerminal
 HelpMessage: ''
 ```
 
@@ -119,5 +130,9 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## OUTPUTS
 
 ## NOTES
+
+Windows must support terminal delegation and Windows Terminal must be installed to use the preference.
+If a write fails, the command attempts to restore the previous values and leaves the key in place.
+Avoid concurrent edits. If recovery fails, check the default terminal in Windows Settings before retrying.
 
 ## RELATED LINKS
