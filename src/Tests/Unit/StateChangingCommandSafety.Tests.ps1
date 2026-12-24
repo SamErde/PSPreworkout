@@ -19,11 +19,11 @@ BeforeAll {
     }
 
     . (Join-Path -Path $PublicPath -ChildPath 'Install-OhMyPosh.ps1')
+    . (Join-Path -Path $ModulePath -ChildPath 'PSPreworkout/Private/Get-PSPreworkoutPlatform.ps1')
     . (Join-Path -Path $PublicPath -ChildPath 'Install-PowerShellISE.ps1')
     . (Join-Path -Path $PublicPath -ChildPath 'Install-WinGet.ps1')
     . (Join-Path -Path $PublicPath -ChildPath 'New-ScriptFromTemplate.ps1')
     . (Join-Path -Path $PublicPath -ChildPath 'Set-ConsoleFont.ps1')
-    . (Join-Path -Path $ModulePath -ChildPath 'PSPreworkout\Private\Get-PSPreworkoutPlatform.ps1')
     . (Join-Path -Path $PublicPath -ChildPath 'Set-DefaultTerminal.ps1')
 }
 
@@ -112,7 +112,7 @@ Describe 'State-changing command safety' {
         { Install-WinGet -WhatIf } | Should -Throw '*only supported on Windows*'
     }
 
-    It 'Rejects Install-PowerShellISE on non-Windows platforms' -Skip:($IsWindows) {
+    It 'Rejects Install-PowerShellISE on non-Windows platforms' -Skip:($PSVersionTable.PSEdition -eq 'Desktop' -or $IsWindows) {
         { Install-PowerShellISE -WhatIf } | Should -Throw '*only supported on Windows*'
     }
 
