@@ -4,23 +4,26 @@ function Edit-WinGetSettingsFile {
     Edit the WinGet settings file.
 
     .DESCRIPTION
-    A shortcut to edit the WinGet settings file. This will create one if it does not already exist.
+    Runs winget settings to open the WinGet settings file. WinGet creates the file if it does not already exist.
+    WinGet must be available in the current session. The command reports a nonzero WinGet exit code as an error.
 
     .EXAMPLE
     Edit-WinGetSettingsFile
     #>
     [CmdletBinding(HelpUri = 'https://day3bits.com/PSPreworkout/Edit-WinGetSettingsFile')]
-    param (
-        # To Do: Add parameters to choose an editor
-    )
+    param ()
 
     # Send non-identifying usage statistics to PostHog.
     Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
 
-    try {
-        winget settings
-    } catch {
-        throw "Failed to open WinGet settings: $_"
+    $winGet = Get-Command -Name winget -ErrorAction Ignore
+    if (-not $winGet) {
+        throw 'WinGet was not found. Install or update App Installer and make sure winget is available in this session.'
     }
 
+    try {
+        Invoke-PSPreworkoutEditorLauncher -Command $winGet -Argument 'settings'
+    } catch {
+        throw [System.InvalidOperationException]::new("Failed to open WinGet settings. $($_.Exception.Message)", $_.Exception)
+    }
 } # end function Edit-WinGetSettingsFile
