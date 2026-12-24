@@ -1,21 +1,25 @@
 # PSPreworkout
 
-PSPreworkout helps people maintain their PowerShell environment and the tools they use alongside it.
+PSPreworkout helps users configure and maintain their PowerShell environment and related tools.
 
 ## Language
 
-**Update target**:
+**Default terminal**
+The application Windows uses to host console sessions for the current user, such as Windows Terminal.
+The shell running inside it can be PowerShell, Windows PowerShell, or Command Prompt.
+
+**Update target**
 A group of artifacts or a tool selected for an update, such as PowerShell modules or WinGet packages.
 
-**Unattended run**:
+**Unattended run**
 An update run that must proceed without asking a person for input.
 An **update target** that needs a decision stays untouched unless the user has already given **update consent**.
 _Avoid_: Automatic approval
 
-**Update consent**:
+**Update consent**
 Permission to proceed with a particular update that would otherwise need approval.
 An **unattended run** alone grants no such permission.
 
-**Update result**:
+**Update result**
 The outcome of processing an **update target**, including the reason when an update was skipped or failed.
 Completing an update check does not imply that a new version was installed.
