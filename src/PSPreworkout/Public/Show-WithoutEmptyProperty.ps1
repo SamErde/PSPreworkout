@@ -4,14 +4,23 @@
     Show an object without its empty properties.
 
     .DESCRIPTION
-    This function shows the properties of an object with all of its empty properties filtered out.
+    The command reads each property once and keeps its value if it evaluates to true in PowerShell.
+    It preserves property order and returns a new object for each input, even if no properties remain.
+
+    Empty properties include $null, $false, zero, empty strings and empty arrays.
+    An array containing just zero, @(0), also evaluates to false. An array with two or more elements evaluates to true.
+
+    The filter leaves iterators at their current position. A System.Collections.Queue evaluates to true
+    even when the queue is empty.
 
     .PARAMETER Object
     The object to show.
 
     .EXAMPLE
-    $Object = [PSCustomObject]@{ Name = 'Desk'; Width = $null }
+    $Object = [PSCustomObject]@{ Name = 'Desk'; Width = $null; Stock = 0; Adjustable = $false }
     Show-WithoutEmptyProperty -Object $Object
+
+    Only Name remains because $null, 0 and $false all evaluate to false.
 
     .EXAMPLE
     $Desk = [PSCustomObject]@{
@@ -64,15 +73,14 @@
     }
 
     process {
-        $Object.PSObject.Properties | Where-Object {
-            $_.Value
-        } | ForEach-Object -Begin {
-            $JDHIT = [ordered]@{}
-            [void]$JDHIT # Suppress code analyzer errors during build.
-        } -Process {
-            $JDHIT.Add($_.name, $_.Value)
-        } -End {
-            New-Object -TypeName PSObject -Property $JDHIT
+        $properties = [ordered]@{}
+        foreach ($property in $Object.PSObject.Properties) {
+            $value = $property.Value
+            if ($value) {
+                $properties.Add($property.Name, $value)
+            }
         }
+
+        [PSCustomObject]$properties
     }
 }
