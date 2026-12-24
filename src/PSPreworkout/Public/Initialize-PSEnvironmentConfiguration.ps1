@@ -18,7 +18,9 @@ function Initialize-PSEnvironmentConfiguration {
     The file path to your central PowerShell profile.
 
     .PARAMETER Font
-    The font to use for your consoles (PowerShell, Windows PowerShell, git bash, etc.)
+    The font family for the current user's Windows Console Host default and existing application
+    settings. This leaves Windows Terminal profiles unchanged. If a font update fails, earlier
+    changes remain in place and initialization continues with a warning.
 
     .PARAMETER Modules
     PowerShell modules to install.
@@ -59,10 +61,7 @@ function Initialize-PSEnvironmentConfiguration {
     #>
 
     [CmdletBinding(SupportsShouldProcess, HelpUri = 'https://day3bits.com/PSPreworkout/Initialize-PSEnvironmentConfiguration')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseConsistentIndentation', '', Justification = 'Argument completers are weird.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification = 'PSReadLine Handler')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '')]
     [Alias('Init-PSEnvConfig')]
     param (
         # Your name (used for Git config)
@@ -85,12 +84,6 @@ function Initialize-PSEnvironmentConfiguration {
 
         # The font that you want to use for consoles
         [Parameter()]
-        [ArgumentCompleter({
-                param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameter)
-                [System.Drawing.Text.InstalledFontCollection]::new().Families |
-                    Where-Object { $_.Name -match 'Mono|Courier|Consolas|Fixed|Console|Terminal|Nerd Font|NF[\s|\b]|NFP' } |
-                        ForEach-Object { "'$($_.Name)'" }
-            })]
         [string]$Font,
 
         # WinGet packages to install
@@ -127,9 +120,6 @@ function Initialize-PSEnvironmentConfiguration {
     begin {
         # Send non-identifying usage statistics to PostHog.
         Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
-
-        # Suppress PSScriptAnalyzer Errors
-        $commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameter | Out-Null
     }
 
     process {
@@ -237,21 +227,11 @@ function Initialize-PSEnvironmentConfiguration {
 
 
         #region Font
-        # Set the font for all registered consoles (Windows only)
         if ($PSBoundParameters.ContainsKey('Font')) {
-            if ($IsLinux -or $IsMacOS) {
-                Write-Information 'Setting the font is not yet supported in Linux or macOS.' -InformationAction Continue
-            } else {
-                try {
-                    Get-ChildItem -Path 'HKCU:\Console' | ForEach-Object {
-                        $ConsolePath = (($_.Name).Replace('HKEY_CURRENT_USER', 'HKCU:'))
-                        if ($PSCmdlet.ShouldProcess($ConsolePath, "Set console font to $Font")) {
-                            Set-ItemProperty -Path $ConsolePath -Name 'FaceName' -Value $Font
-                        }
-                    }
-                } catch {
-                    Write-Warning "Failed to set console font: $_"
-                }
+            try {
+                Set-ClassicConsoleFont -Font $Font -Caller $PSCmdlet
+            } catch {
+                Write-Warning "Failed to set console font: $_"
             }
         }
         #endregion Font
@@ -289,18 +269,4 @@ function Initialize-PSEnvironmentConfiguration {
 
     end {
     } # end end block
-}
-
-# Register the argument completer for Set-ConsoleFont.
-Register-ArgumentCompleter -CommandName Set-ConsoleFont -ParameterName Font -ScriptBlock {
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseConsistentIndentation', '', Justification = 'Argument completers are weird.')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '')]
-    param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameter)
-    [System.Drawing.Text.InstalledFontCollection]::new().Families |
-        Where-Object { $_.Name -match 'Mono|Courier|Consolas|Fixed|Console|Terminal|Nerd Font|NF[\s|\b]|NFP' } |
-            ForEach-Object { "'$($_.Name)'" }
-
-    # Suppress PSScriptAnalyzer Errors
-    $commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameter | Out-Null
 }
