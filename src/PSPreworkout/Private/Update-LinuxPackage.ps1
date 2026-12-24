@@ -26,7 +26,7 @@ function Update-LinuxPackage {
         return
     }
 
-    $NeedsSudo = -not (Test-IsElevated)
+    $NeedsSudo = -not (Test-IsElevated -Detailed:$false)
 
     if ($AptAvailable) {
         Write-Information '[5] Updating apt packages.' -InformationAction Continue
