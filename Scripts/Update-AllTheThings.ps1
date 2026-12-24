@@ -1,5 +1,5 @@
 <#PSScriptInfo
-.DESCRIPTION A script to automatically update all PowerShell modules, PowerShell Help, GitHub CLI extensions, GitHub Copilot CLI, and packages (apt, brew, Chocolatey, WinGet).
+.DESCRIPTION Dot-source this script, then call Update-AllTheThings to update selected PowerShell resources, packages and command-line tools interactively or unattended.
 .VERSION 0.6.1
 .GUID 3a1a1ec9-0ef6-4f84-963d-be1505dab6a8
 .AUTHOR Sam Erde
@@ -21,6 +21,9 @@ function Test-PSPreworkoutCommand {
     .PARAMETER Name
     The name of the command to resolve.
 
+    .PARAMETER ApplicationOnly
+    Require a native executable that can be launched in a child process.
+
     .OUTPUTS
     System.Boolean
     #>
@@ -30,9 +33,20 @@ function Test-PSPreworkoutCommand {
     param(
         [Parameter(Mandatory)]
         [ValidateNotNullOrEmpty()]
-        [string]$Name
+        [string]$Name,
+
+        [switch]$ApplicationOnly
     )
 
+    if ($ApplicationOnly) {
+        return $null -ne (Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue)
+    }
+
+    # Exact-name lookups can auto-import PowerShellGet and preview its own Set-Alias calls.
+    if ($WhatIfPreference -and $Name -in 'Get-InstalledModule', 'Update-Module', 'Update-Script') {
+        $matchesFound = Get-Command -Name "$Name*" -ErrorAction SilentlyContinue
+        return $Name -in @($matchesFound | Select-Object -ExpandProperty Name)
+    }
     return $null -ne (Get-Command -Name $Name -ErrorAction SilentlyContinue)
 }
 
@@ -139,6 +153,9 @@ function Invoke-UpdateNativeCommand {
     .PARAMETER FailureMessage
     Context included in the terminating error when the command fails.
 
+    .PARAMETER NonInteractive
+    Run with closed input and child-scoped prompt controls.
+
     .PARAMETER Command
     An invocation seam used by unit tests.
 
@@ -160,109 +177,447 @@ function Invoke-UpdateNativeCommand {
         [ValidateNotNullOrEmpty()]
         [string]$FailureMessage,
 
+        [switch]$NonInteractive,
+
         [Parameter(DontShow)]
         [ValidateNotNull()]
         [scriptblock]$Command = {
             param($CommandName, $CommandArguments)
 
+            # A PowerShell shim can fail without changing the previous native exit code.
+            $ErrorActionPreference = 'Stop'
             & $CommandName @CommandArguments | Out-Host
             return $LASTEXITCODE
         }
     )
 
-    $ExitCode = & $Command $Name $ArgumentList
+    if ($NonInteractive) {
+        $ExitCode = Invoke-UnattendedNativeCommand -Name $Name -ArgumentList $ArgumentList
+    } else {
+        $ExitCode = & $Command $Name $ArgumentList
+    }
     if ($ExitCode -ne 0) {
         throw "$FailureMessage failed with exit code $ExitCode."
     }
 }
 
-function Get-CimOperatingSystemCaption {
+function Get-WindowsProductType {
     <#
     .SYNOPSIS
-    Gets the operating-system caption through CIM.
-
-    .DESCRIPTION
-    Queries CIM_OperatingSystem and returns its caption.
-
-    .OUTPUTS
-    System.String
+    Identify workstations (1), domain controllers (2) and servers (3) without parsing a localized caption.
     #>
-
     [CmdletBinding()]
-    [OutputType([string])]
     param(
         [Parameter(DontShow)]
-        [ValidateNotNull()]
-        [scriptblock]$Query = {
-            (Get-CimInstance -ClassName CIM_OperatingSystem -ErrorAction Stop).Caption
+        [scriptblock]$CimQuery = {
+            $query = Get-Command -Name 'CimCmdlets\Get-CimInstance' -CommandType Cmdlet -ErrorAction Stop
+            (& $query -ClassName Win32_OperatingSystem -ErrorAction Stop).ProductType
+        },
+
+        [Parameter(DontShow)]
+        [scriptblock]$WmiQuery = {
+            $query = Get-Command -Name 'Microsoft.PowerShell.Management\Get-WmiObject' -CommandType Cmdlet -ErrorAction Stop
+            (& $query -Class Win32_OperatingSystem -ErrorAction Stop).ProductType
         }
     )
 
-    return & $Query
-}
-
-function Get-WmiOperatingSystemCaption {
-    <#
-    .SYNOPSIS
-    Gets the operating-system caption through WMI.
-
-    .DESCRIPTION
-    Queries Win32_OperatingSystem and returns its caption for Windows PowerShell
-    5.1 environments where CimCmdlets are unavailable.
-
-    .OUTPUTS
-    System.String
-    #>
-
-    [CmdletBinding()]
-    [OutputType([string])]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-        'PSAvoidUsingWMICmdlet',
-        '',
-        Justification = 'Get-WmiObject is required as a Windows PowerShell 5.1 fallback when CimCmdlets are unavailable.'
-    )]
-    param(
-        [Parameter(DontShow)]
-        [ValidateNotNull()]
-        [scriptblock]$Query = {
-            (Get-WmiObject -Class Win32_OperatingSystem -ErrorAction Stop).Caption
-        }
-    )
-
-    return & $Query
-}
-
-function Get-WindowsOperatingSystemCaption {
-    <#
-    .SYNOPSIS
-    Gets the Windows operating-system caption.
-
-    .DESCRIPTION
-    Uses CIM when available and falls back to WMI for Windows PowerShell 5.1
-    environments where the CimCmdlets module is unavailable.
-
-    .OUTPUTS
-    System.String
-    #>
-
-    [CmdletBinding()]
-    [OutputType([string])]
-    param()
-
+    # WinGet runs locally. Qualified cmdlets avoid implicit remoting proxies.
+    # Ignore inherited remote ComputerName and CimSession defaults as well.
+    $PSDefaultParameterValues = @{ Disabled = $true }
     if (Test-PSPreworkoutCommand -Name 'Get-CimInstance') {
         try {
-            return Get-CimOperatingSystemCaption
+            return & $CimQuery
         } catch {
-            Write-Verbose 'Get-CimInstance failed while checking the Windows operating system caption.'
+            Write-Verbose 'CIM could not identify the Windows product type.'
+        }
+    }
+    if (Test-PSPreworkoutCommand -Name 'Get-WmiObject') {
+        try {
+            return & $WmiQuery
+        } catch {
+            Write-Verbose 'WMI could not identify the Windows product type.'
+        }
+    }
+}
+
+function Invoke-UnattendedNativeCommand {
+    <#
+    .SYNOPSIS
+    Close standard input, discard normal output and scope prompt controls to the child process.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Name,
+
+        [Parameter(Mandatory)]
+        [string[]]$ArgumentList
+    )
+
+    $start = [System.Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = (Get-Command -Name $Name -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.CreateNoWindow = $true
+    # The updater supplies fixed, single-token arguments. Windows PowerShell lacks ArgumentList.
+    if ($ArgumentList -match '[\s"]') { throw 'Expected single-token update arguments.' }
+    $start.Arguments = $ArgumentList -join ' '
+    if ($Name -eq 'apt') {
+        $start.EnvironmentVariables['DEBIAN_FRONTEND'] = 'noninteractive'
+    } elseif ($Name -eq 'gh') {
+        $start.EnvironmentVariables['GH_PROMPT_DISABLED'] = '1'
+        $start.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'
+        $start.EnvironmentVariables['GCM_INTERACTIVE'] = '0'
+        $start.EnvironmentVariables['GIT_SSH_COMMAND'] = 'ssh -o BatchMode=yes'
+        $start.EnvironmentVariables['GIT_ASKPASS'] = ''
+        $start.EnvironmentVariables['SSH_ASKPASS'] = ''
+    }
+
+    $process = [System.Diagnostics.Process]::Start($start)
+    try {
+        $process.StandardInput.Close()
+        $process.StandardOutput.BaseStream.CopyTo([System.IO.Stream]::Null)
+        $process.WaitForExit()
+        return $process.ExitCode
+    } finally {
+        $process.Dispose()
+    }
+}
+
+function Invoke-UnattendedPowerShell {
+    <#
+    .SYNOPSIS
+    Run a PowerShell update command without a host that can prompt for credentials or licenses.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Name,
+
+        [hashtable]$Parameters = @{}
+    )
+
+    $pipeline = [powershell]::Create()
+    try {
+        $null = $pipeline.AddCommand($Name).AddParameters($Parameters)
+        try {
+            $output = $pipeline.Invoke()
+        } catch [System.Management.Automation.MethodInvocationException] {
+            throw $_.Exception.InnerException
+        } finally {
+            foreach ($warning in $pipeline.Streams.Warning) {
+                Write-Warning $warning.Message
+            }
+        }
+        if ($pipeline.HadErrors) {
+            throw $pipeline.Streams.Error[0]
+        }
+        $output
+    } finally {
+        $pipeline.Dispose()
+    }
+}
+
+function Invoke-PowerShellUpdate {
+    <#
+    .SYNOPSIS
+    Apply a PowerShell update, preserving per-module consent and reporting partial failures.
+    #>
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
+    param(
+        [Parameter(Mandatory)]
+        [psobject]$Result,
+
+        [switch]$NonInteractive
+    )
+
+    $parameters = @{ Confirm = $false; ErrorAction = 'Stop' }
+    if ($Result.Target -ne 'Modules') {
+        $command = if ($Result.Target -eq 'Scripts') { 'Update-Script' } else { 'Update-Help' }
+        if ($command -eq 'Update-Help' -and (Get-Culture).LCID -eq 127) {
+            $parameters.UICulture = 'en-US'
+        }
+        if ($NonInteractive) {
+            $null = Invoke-UnattendedPowerShell -Name $command -Parameters $parameters
+        } else {
+            $null = & $command @parameters
+        }
+        $Result.Status = 'Completed'
+        $Result.Message = "$command completed."
+        return
+    }
+
+    if ($NonInteractive) {
+        $modules = @(Invoke-UnattendedPowerShell -Name 'Get-InstalledModule' -Parameters @{ ErrorAction = 'Stop' })
+    } else {
+        $modules = @(Get-InstalledModule -ErrorAction Stop)
+    }
+    $completed = 0
+    $failed = 0
+    $index = 0
+    try {
+        foreach ($module in $modules) {
+            $index++
+            if (-not $NonInteractive) {
+                Write-Progress -Id 1 -ParentId 0 -Activity 'Updating PowerShell Modules' -CurrentOperation $module.Name -PercentComplete (100 * $index / $modules.Count)
+            }
+            $metadata = $module.PSObject.Properties['AdditionalMetadata']
+            $prerelease = $false
+            if ($metadata -and $metadata.Value -is [System.Collections.IDictionary]) {
+                $prerelease = [string]$metadata.Value['IsPrerelease'] -eq 'true'
+            } elseif ($metadata -and $null -ne $metadata.Value) {
+                $property = $metadata.Value.PSObject.Properties['IsPrerelease']
+                $prerelease = $property -and [string]$property.Value -eq 'true'
+            }
+            if ($prerelease -or $module.Version -match '-|alpha|beta|prerelease|preview') {
+                Write-Verbose "Skipping prerelease module $($module.Name)."
+                continue
+            }
+            if (-not $PSCmdlet.ShouldProcess($module.Name, 'Update PowerShell module')) { continue }
+            try {
+                if ($NonInteractive) {
+                    $parameters.Name = $module.Name
+                    $null = Invoke-UnattendedPowerShell -Name 'Update-Module' -Parameters $parameters
+                } else {
+                    $null = Update-Module -Name $module.Name @parameters
+                }
+                $completed++
+            } catch {
+                if ($NonInteractive -or $ErrorActionPreference -eq 'Stop') { throw }
+                Write-Warning "Unable to update module '$($module.Name)'. $($_.Exception.Message)"
+                $failed++
+            }
+        }
+    } finally {
+        if (-not $NonInteractive) { Write-Progress -Id 1 -Activity 'Updating PowerShell Modules' -Completed }
+    }
+    if ($failed) {
+        $Result.Status = 'Failed'
+    } elseif ($completed) {
+        $Result.Status = 'Completed'
+    }
+    $skipped = $modules.Count - $completed - $failed
+    $Result.Message = "Modules completed $completed, skipped $skipped, failed $failed."
+}
+
+function Invoke-LinuxPackageUpdate {
+    <#
+    .SYNOPSIS
+    Run an approved Linux update without requesting a sudo password in unattended mode.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateSet('apt', 'dnf')]
+        [string]$Name,
+
+        [switch]$AcceptPrompts,
+        [switch]$NonInteractive
+    )
+
+    $command = $Name
+    $prefix = @()
+    if (-not (Test-IsElevated)) {
+        $command = 'sudo'
+        if ($NonInteractive) {
+            $prefix += '-n'
+            if ($Name -eq 'apt') { $prefix += 'DEBIAN_FRONTEND=noninteractive' }
+        }
+        $prefix += $Name
+    }
+    if ($Name -eq 'apt') {
+        Invoke-UpdateNativeCommand -Name $command -ArgumentList ($prefix + 'update') -FailureMessage 'apt package index update' -NonInteractive:$NonInteractive
+        $arguments = $prefix + 'upgrade'
+        $failure = 'apt package upgrade'
+    } else {
+        $arguments = $prefix + 'update'
+        $failure = 'dnf package update'
+    }
+    if ($AcceptPrompts) { $arguments += '-y' }
+    Invoke-UpdateNativeCommand -Name $command -ArgumentList $arguments -FailureMessage $failure -NonInteractive:$NonInteractive
+}
+
+function Invoke-UpdateTarget {
+    <#
+    .SYNOPSIS
+    Check eligibility and obtain consent for one selected target, recording its outcome.
+    #>
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
+    param(
+        [Parameter(Mandatory)]
+        [psobject]$Result,
+
+        [Parameter(Mandatory)]
+        [string]$Platform,
+
+        [switch]$NonInteractive,
+        [switch]$AcceptPrompts
+    )
+
+    # Each invocation has its own ShouldProcess state. Yes to All for modules cannot approve WinGet.
+    $name = $Result.Target
+    $native = @{ NonInteractive = $NonInteractive }
+    $requiredPlatform = $null
+    switch ($name) {
+        'Modules' {
+            $tool = 'Get-InstalledModule'
+            $operation = 'Updating PowerShell Modules'
+            $percent = 1
+        }
+        'Scripts' {
+            $tool = 'Update-Script'
+            $operation = 'Updating PowerShell Scripts'
+            $percent = 65
+        }
+        'Help' {
+            $tool = 'Update-Help'
+            $operation = 'Updating PowerShell Help'
+            $percent = 70
+        }
+        'WinGet' {
+            $requiredPlatform = 'Windows'
+            $tool = 'winget'
+            $operation = 'Updating WinGet Packages'
+            $percent = 80
+            $run = {
+                $arguments = @('upgrade', '--silent', '--scope', 'user', '--accept-package-agreements', '--accept-source-agreements', '--all')
+                if ($NonInteractive) { $arguments += '--disable-interactivity' }
+                Invoke-UpdateNativeCommand -Name $tool -ArgumentList $arguments -FailureMessage 'WinGet package upgrade' @native
+            }
+        }
+        { $_ -in 'Apt', 'Dnf' } {
+            $requiredPlatform = 'Linux'
+            $tool = $name.ToLowerInvariant()
+            $operation = "Updating $tool packages"
+            $percent = 80
+            $run = {
+                Invoke-LinuxPackageUpdate -Name $tool -AcceptPrompts:$AcceptPrompts @native
+            }
+        }
+        'MacOS' {
+            $requiredPlatform = 'macOS'
+            $tool = 'softwareupdate'
+            $operation = 'Listing macOS software updates'
+            $percent = 80
+            $run = {
+                Invoke-UpdateNativeCommand -Name $tool -ArgumentList '-l' -FailureMessage 'macOS software update query' @native
+            }
+        }
+        'Homebrew' {
+            $requiredPlatform = 'macOS'
+            $tool = 'brew'
+            $operation = 'Updating Homebrew packages'
+            $percent = 85
+            $run = {
+                Invoke-UpdateNativeCommand -Name $tool -ArgumentList 'update' -FailureMessage 'Homebrew update' @native
+                Invoke-UpdateNativeCommand -Name $tool -ArgumentList 'upgrade' -FailureMessage 'Homebrew upgrade' @native
+            }
+        }
+        'GitHubCLI' {
+            $tool = 'gh'
+            $operation = 'Updating GitHub CLI Extensions'
+            $percent = 90
+            $run = {
+                Invoke-UpdateNativeCommand -Name $tool -ArgumentList 'extension', 'upgrade', '--all' -FailureMessage 'GitHub CLI extension upgrade' @native
+            }
+        }
+        'Copilot' {
+            $tool = 'copilot'
+            $operation = 'Updating GitHub Copilot CLI'
+            $percent = 95
+            $run = {
+                Invoke-UpdateNativeCommand -Name $tool -ArgumentList 'update' -FailureMessage 'GitHub Copilot CLI update' @native
+            }
+        }
+        'Chocolatey' {
+            $tool = 'choco'
+            $operation = 'Updating Chocolatey Packages'
+            $percent = 98
+            $run = {
+                $flags = @('-y', '--limit-output', '--accept-license', '--no-color')
+                Invoke-UpdateNativeCommand -Name $tool -ArgumentList (@('upgrade', 'chocolatey') + $flags) -FailureMessage 'Chocolatey self-update' @native
+                Invoke-UpdateNativeCommand -Name $tool -ArgumentList (@('upgrade', 'all') + $flags) -FailureMessage 'Chocolatey package update' @native
+            }
+        }
+        default { throw "Unknown update target '$name'." }
+    }
+
+    $isPowerShell = $name -in 'Modules', 'Scripts', 'Help'
+    if ($requiredPlatform -and $Platform -ne $requiredPlatform) {
+        $Result.Message = "Requires $requiredPlatform."
+    } elseif (-not (Test-PSPreworkoutCommand -Name $tool -ApplicationOnly:($NonInteractive -and -not $isPowerShell))) {
+        $Result.Message = "$tool was not found."
+    } elseif ($name -eq 'Modules' -and -not (Test-PSPreworkoutCommand -Name 'Update-Module')) {
+        $Result.Message = 'Update-Module was not found.'
+    }
+    if ($Result.Message) {
+        if ($isPowerShell) {
+            Write-Warning "Skipping $name. $($Result.Message)"
+        } else {
+            Write-Verbose "$operation was skipped because $($Result.Message)"
+        }
+        return
+    }
+
+    if ($NonInteractive) {
+        if ($name -in 'Apt', 'Dnf' -and -not $AcceptPrompts) {
+            $Result.Message = 'Linux upgrades require -AcceptPrompts in unattended mode.'
+        } elseif ($name -in 'Homebrew', 'Copilot') {
+            $Result.Message = 'This tool may prompt for input. Run it interactively.'
+        } elseif ($name -eq 'Chocolatey' -and -not (Test-IsElevated)) {
+            $Result.Message = 'Unattended Chocolatey updates require elevation.'
         }
     }
 
-    if (Test-PSPreworkoutCommand -Name 'Get-WmiObject') {
-        try {
-            return Get-WmiOperatingSystemCaption
-        } catch {
-            Write-Verbose 'Get-WmiObject failed while checking the Windows operating system caption.'
+    if ($name -eq 'WinGet' -and -not $WhatIfPreference) {
+        $productType = Get-WindowsProductType
+        if ("$productType" -notin '1', '2', '3') {
+            $Result.Message = 'Unable to identify the Windows product type.'
+        } elseif ($productType -ne 1) {
+            $operation += ' on Windows Server'
+            $noPrompt = $NonInteractive -or ($PSBoundParameters.ContainsKey('Confirm') -and -not $PSBoundParameters['Confirm'])
+            if (-not $AcceptPrompts -and $noPrompt) {
+                $Result.Message = 'Windows Server requires -AcceptPrompts when prompting is disabled.'
+            } elseif (-not $AcceptPrompts -and $ConfirmPreference -notin 'Low', 'Medium') {
+                Write-Warning 'This is a server and updates could affect production systems.'
+                if ((Read-WinGetServerChoice) -ne 0) {
+                    $Result.Message = 'Server update declined.'
+                    return
+                }
+            }
         }
+    }
+    if ($Result.Message) {
+        Write-Warning "Skipping $name. $($Result.Message)"
+        return
+    }
+
+    if (-not $NonInteractive) {
+        Write-UpdateAllTheThingsProgress -CurrentOperation $operation -PercentComplete $percent
+    }
+
+    # Preview the whole module stage without starting PowerShellGet provider discovery.
+    if ($name -ne 'Modules' -or $WhatIfPreference) {
+        if (-not $PSCmdlet.ShouldProcess($name, $operation)) {
+            if ($WhatIfPreference) {
+                $Result.Status = 'WhatIf'
+                $Result.Message = $operation
+            } else {
+                $Result.Message = 'Declined.'
+            }
+            return
+        }
+    }
+    if (-not $NonInteractive) { Write-Information $operation -InformationAction Continue }
+    if ($isPowerShell) {
+        $confirmModules = $name -eq 'Modules' -and $ConfirmPreference -in 'Low', 'Medium'
+        Invoke-PowerShellUpdate -Result $Result -NonInteractive:$NonInteractive -Confirm:$confirmModules `
+            -WhatIf:$WhatIfPreference -ErrorAction $ErrorActionPreference
+    } else {
+        & $run
+        $Result.Status = 'Completed'
+        $Result.Message = $operation
     }
 }
 
@@ -297,410 +652,6 @@ function Read-WinGetServerChoice {
         $Options,
         1
     )
-}
-
-function Set-UpdateRepositoryTrust {
-    <#
-    .SYNOPSIS
-    Trusts supported PowerShell Gallery repositories.
-
-    .DESCRIPTION
-    Configures PSGallery as trusted for the installed PowerShellGet and
-    PSResourceGet clients.
-
-    .OUTPUTS
-    None
-    #>
-
-    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
-    param()
-
-    Write-Verbose 'Set the PowerShell Gallery as a trusted installation source.'
-
-    if (
-        (Test-PSPreworkoutCommand -Name 'Set-PSRepository') -and
-        $PSCmdlet.ShouldProcess('PSGallery', 'Set PowerShellGet repository as trusted')
-    ) {
-        Set-PSRepository -Name 'PSGallery' -InstallationPolicy Trusted
-    }
-
-    if (
-        (Test-PSPreworkoutCommand -Name 'Set-PSResourceRepository') -and
-        $PSCmdlet.ShouldProcess('PSGallery', 'Set PSResourceGet repository as trusted')
-    ) {
-        Set-PSResourceRepository -Name 'PSGallery' -Trusted
-    }
-}
-
-function Update-PowerShellArtifact {
-    <#
-    .SYNOPSIS
-    Updates installed PowerShell modules, scripts, and help.
-
-    .DESCRIPTION
-    Handles PowerShell-native update operations and their progress reporting.
-
-    .PARAMETER SkipModules
-    Skips installed module updates.
-
-    .PARAMETER SkipScripts
-    Skips installed script updates.
-
-    .PARAMETER SkipHelp
-    Skips PowerShell help updates.
-
-    .OUTPUTS
-    None
-    #>
-
-    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
-    param(
-        [Parameter()]
-        [switch]$SkipModules,
-
-        [Parameter()]
-        [switch]$SkipScripts,
-
-        [Parameter()]
-        [switch]$SkipHelp
-    )
-
-    Write-UpdateAllTheThingsProgress -CurrentOperation 'Getting Installed PowerShell Modules' -PercentComplete 1
-
-    if ($SkipModules) {
-        Write-Information '[1] Skipping PowerShell Modules' -InformationAction Continue
-    } elseif (-not (Test-PSPreworkoutCommand -Name 'Get-InstalledModule')) {
-        Write-Warning 'Get-InstalledModule was not found. Skipping PowerShell module updates.'
-    } else {
-        Write-Information '[1] Getting Installed PowerShell Modules' -InformationAction Continue
-        $Modules = @(Get-InstalledModule)
-        Write-Information "[2] Updating $($Modules.Count) PowerShell Modules" -InformationAction Continue
-
-        $ModuleIndex = 0
-        foreach ($Module in $Modules) {
-            ++$ModuleIndex
-            $ModulePercent = [math]::Ceiling(($ModuleIndex / $Modules.Count) * 100)
-            $OverallPercent = [math]::Ceiling(10 + (60 * ($ModulePercent / 100)))
-
-            Write-UpdateAllTheThingsProgress -CurrentOperation "Updating PowerShell module $($Module.Name)" -PercentComplete $OverallPercent
-            Write-Progress -Id 1 -ParentId 0 -Activity 'Updating PowerShell Modules' `
-                -CurrentOperation $Module.Name -Status "Progress: $ModulePercent`% Complete" `
-                -PercentComplete $ModulePercent
-
-            if ($Module.Version -match 'alpha|beta|prerelease|preview') {
-                Write-Information "`t`tSkipping $($Module.Name) because a prerelease version is currently installed." -InformationAction Continue
-                continue
-            }
-
-            try {
-                if ($PSCmdlet.ShouldProcess($Module.Name, 'Update PowerShell module')) {
-                    Update-Module -Name $Module.Name
-                }
-            } catch [Microsoft.PowerShell.Commands.WriteErrorException] {
-                Write-Warning "Unable to update PowerShell module '$($Module.Name)': $($_.Exception.Message)"
-            }
-        }
-    }
-
-    Write-Progress -Id 1 -Activity 'Updating PowerShell Modules' -Completed
-
-    if ($SkipScripts) {
-        Write-Information '[2] Skipping PowerShell Scripts' -InformationAction Continue
-    } elseif (-not (Test-PSPreworkoutCommand -Name 'Update-Script')) {
-        Write-Warning 'Update-Script was not found. Skipping PowerShell script updates.'
-    } else {
-        Write-Information '[2] Updating PowerShell Scripts' -InformationAction Continue
-        if ($PSCmdlet.ShouldProcess('Installed PowerShell scripts', 'Update scripts')) {
-            Update-Script
-        }
-    }
-
-    Write-UpdateAllTheThingsProgress -CurrentOperation 'Updating PowerShell Help' -PercentComplete 70
-
-    if ($SkipHelp) {
-        Write-Information '[3] Skipping PowerShell Help' -InformationAction Continue
-    } else {
-        Write-Information '[3] Updating PowerShell Help' -InformationAction Continue
-        if ($PSCmdlet.ShouldProcess('PowerShell help files', 'Update help')) {
-            if ((Get-Culture).LCID -eq 127) {
-                Update-Help -UICulture en-US -ErrorAction SilentlyContinue
-            } else {
-                Update-Help -ErrorAction SilentlyContinue
-            }
-        }
-    }
-}
-
-function Update-WinGetPackage {
-    <#
-    .SYNOPSIS
-    Updates user-scoped WinGet packages.
-
-    .DESCRIPTION
-    Applies Windows Server safeguards before invoking WinGet.
-
-    .PARAMETER Skip
-    Skips WinGet package updates.
-
-    .PARAMETER AcceptPrompts
-    Bypasses the additional Windows Server confirmation prompt.
-
-    .OUTPUTS
-    None
-    #>
-
-    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
-    param(
-        [Parameter()]
-        [switch]$Skip,
-
-        [Parameter()]
-        [switch]$AcceptPrompts
-    )
-
-    if ($Skip) {
-        Write-Information '[4] Skipping WinGet' -InformationAction Continue
-        return
-    }
-
-    if (-not (Test-PSPreworkoutCommand -Name 'winget')) {
-        Write-Information '[4] WinGet was not found. Skipping WinGet update.' -InformationAction Continue
-        return
-    }
-
-    $ShouldUpdate = $PSCmdlet.ShouldProcess('WinGet packages', 'Upgrade all user-scoped packages')
-    $SkipServerPrompt = $AcceptPrompts -or $WhatIfPreference -or (
-        $PSBoundParameters.ContainsKey('Confirm') -and (-not $Confirm)
-    )
-    $ShouldProcessHandlesConsent = ($PSBoundParameters.ContainsKey('Confirm') -and $Confirm) -or (
-        ($ConfirmPreference -ne [System.Management.Automation.ConfirmImpact]::None) -and
-        (([System.Management.Automation.ConfirmImpact]$ConfirmPreference) -le [System.Management.Automation.ConfirmImpact]::Medium)
-    )
-    $NeedServerPrompt = (-not $SkipServerPrompt) -and (-not $ShouldProcessHandlesConsent)
-
-    if ($NeedServerPrompt) {
-        $WindowsOsCaption = Get-WindowsOperatingSystemCaption
-        if ([string]::IsNullOrWhiteSpace($WindowsOsCaption)) {
-            Write-Warning -Message 'Unable to determine the Windows operating system caption. Skipping WinGet updates as a safety precaution.'
-            return
-        }
-
-        if ($ShouldUpdate -and ($WindowsOsCaption -match 'Server')) {
-            Write-Warning -Message 'This is a server and updates could affect production systems. Do you want to continue with updating packages?'
-            if ((Read-WinGetServerChoice) -ne 0) {
-                return
-            }
-            Write-Verbose 'Continuing with WinGet package updates.'
-        }
-    }
-
-    if ($ShouldUpdate -or $WhatIfPreference) {
-        Write-Information '[4] Updating WinGet Packages' -InformationAction Continue
-        Write-UpdateAllTheThingsProgress -CurrentOperation 'Updating WinGet Packages' -PercentComplete 80
-    }
-
-    if ($ShouldUpdate) {
-        Invoke-UpdateNativeCommand -Name 'winget' -ArgumentList @(
-            'upgrade', '--silent', '--scope', 'user', '--accept-package-agreements', '--accept-source-agreements', '--all'
-        ) -FailureMessage 'WinGet package upgrade'
-    }
-}
-
-function Update-LinuxPackage {
-    <#
-    .SYNOPSIS
-    Updates packages with supported Linux package managers.
-
-    .DESCRIPTION
-    Updates apt and dnf packages, using sudo only when the current process is
-    not elevated.
-
-    .PARAMETER AcceptPrompts
-    Passes the non-interactive acceptance argument to package managers.
-
-    .OUTPUTS
-    None
-    #>
-
-    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
-    param(
-        [Parameter()]
-        [switch]$AcceptPrompts
-    )
-
-    $AptAvailable = Test-PSPreworkoutCommand -Name 'apt'
-    $DnfAvailable = Test-PSPreworkoutCommand -Name 'dnf'
-    if ((-not $AptAvailable) -and (-not $DnfAvailable)) {
-        return
-    }
-
-    $NeedsSudo = -not (Test-IsElevated)
-
-    if ($AptAvailable) {
-        Write-Information '[5] Updating apt packages.' -InformationAction Continue
-        if ($PSCmdlet.ShouldProcess('apt packages', 'Update and upgrade packages')) {
-            $CommandName = if ($NeedsSudo) { 'sudo' } else { 'apt' }
-            $UpdateArguments = if ($NeedsSudo) { @('apt', 'update') } else { @('update') }
-            [string[]]$UpgradeArguments = if ($NeedsSudo) { @('apt', 'upgrade') } else { @('upgrade') }
-            if ($AcceptPrompts) {
-                $UpgradeArguments += '-y'
-            }
-
-            Invoke-UpdateNativeCommand -Name $CommandName -ArgumentList $UpdateArguments -FailureMessage 'apt package index update'
-            Invoke-UpdateNativeCommand -Name $CommandName -ArgumentList $UpgradeArguments -FailureMessage 'apt package upgrade'
-        }
-    }
-
-    if ($DnfAvailable) {
-        Write-Information '[5] Updating dnf packages.' -InformationAction Continue
-        if ($PSCmdlet.ShouldProcess('dnf packages', 'Update packages')) {
-            $CommandName = if ($NeedsSudo) { 'sudo' } else { 'dnf' }
-            [string[]]$Arguments = if ($NeedsSudo) { @('dnf', 'update') } else { @('update') }
-            if ($AcceptPrompts) {
-                $Arguments += '-y'
-            }
-
-            Invoke-UpdateNativeCommand -Name $CommandName -ArgumentList $Arguments -FailureMessage 'dnf package update'
-        }
-    }
-}
-
-function Update-MacOSPackage {
-    <#
-    .SYNOPSIS
-    Updates supported macOS software.
-
-    .DESCRIPTION
-    Lists macOS software updates and updates Homebrew packages when Homebrew is
-    installed.
-
-    .OUTPUTS
-    None
-    #>
-
-    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
-    param()
-
-    if ($PSCmdlet.ShouldProcess('macOS software updates', 'List available updates')) {
-        Invoke-UpdateNativeCommand -Name 'softwareupdate' -ArgumentList '-l' -FailureMessage 'macOS software update query'
-    }
-
-    if (Test-PSPreworkoutCommand -Name 'brew') {
-        Write-Information '[6] Updating brew packages.' -InformationAction Continue
-        if ($PSCmdlet.ShouldProcess('Homebrew packages', 'Update and upgrade packages')) {
-            Invoke-UpdateNativeCommand -Name 'brew' -ArgumentList 'update' -FailureMessage 'Homebrew update'
-            Invoke-UpdateNativeCommand -Name 'brew' -ArgumentList 'upgrade' -FailureMessage 'Homebrew upgrade'
-        }
-    }
-}
-
-function Update-OptionalCli {
-    <#
-    .SYNOPSIS
-    Updates an optional command-line tool.
-
-    .DESCRIPTION
-    Updates GitHub CLI extensions or GitHub Copilot CLI when the tool is installed.
-
-    .PARAMETER CommandName
-    The optional tool to check and update.
-
-    .OUTPUTS
-    None
-    #>
-
-    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
-    param(
-        [Parameter(Mandatory)]
-        [ValidateSet('gh', 'copilot')]
-        [string]$CommandName
-    )
-
-    switch ($CommandName) {
-        'gh' {
-            $CurrentOperation = 'Updating GitHub CLI Extensions'
-            $DisplayName = "[7] $CurrentOperation"
-            $PercentComplete = 90
-            $TargetName = 'GitHub CLI extensions'
-            $ActionName = 'Upgrade all installed extensions'
-            $Arguments = @('extension', 'upgrade', '--all')
-            $FailureMessage = 'GitHub CLI extension upgrade'
-        }
-        'copilot' {
-            $CurrentOperation = 'Updating GitHub Copilot CLI'
-            $DisplayName = "[8] $CurrentOperation"
-            $PercentComplete = 95
-            $TargetName = 'GitHub Copilot CLI'
-            $ActionName = 'Update installed CLI'
-            $Arguments = @('update')
-            $FailureMessage = 'GitHub Copilot CLI update'
-        }
-    }
-
-    if (-not (Test-PSPreworkoutCommand -Name $CommandName)) {
-        Write-Verbose "$DisplayName was skipped because $CommandName was not found."
-        return
-    }
-
-    Write-Information $DisplayName -InformationAction Continue
-    Write-UpdateAllTheThingsProgress -CurrentOperation $CurrentOperation -PercentComplete $PercentComplete
-    if ($PSCmdlet.ShouldProcess($TargetName, $ActionName)) {
-        Invoke-UpdateNativeCommand -Name $CommandName -ArgumentList $Arguments -FailureMessage $FailureMessage
-    }
-}
-
-function Update-ChocolateyPackage {
-    <#
-    .SYNOPSIS
-    Updates Chocolatey and installed Chocolatey packages.
-
-    .DESCRIPTION
-    Optionally configures Chocolatey features when elevated, then updates
-    Chocolatey and all installed packages.
-
-    .PARAMETER Include
-    Enables Chocolatey package updates.
-
-    .OUTPUTS
-    None
-    #>
-
-    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
-    param(
-        [Parameter()]
-        [switch]$Include
-    )
-
-    if ((-not $Include) -or (-not (Test-PSPreworkoutCommand -Name 'choco'))) {
-        Write-Information '[9] Skipping Chocolatey' -InformationAction Continue
-        return
-    }
-
-    Write-UpdateAllTheThingsProgress -CurrentOperation 'Updating Chocolatey Packages' -PercentComplete 98
-    Write-Information '[9] Updating Chocolatey Packages' -InformationAction Continue
-
-    if (Test-IsElevated) {
-        if ($PSCmdlet.ShouldProcess('Chocolatey features', 'Enable global confirmation and disable non-elevated warnings')) {
-            Invoke-UpdateNativeCommand -Name 'choco' -ArgumentList @(
-                'feature', 'enable', '-n=allowGlobalConfirmation'
-            ) -FailureMessage 'Chocolatey global confirmation configuration'
-            Invoke-UpdateNativeCommand -Name 'choco' -ArgumentList @(
-                'feature', 'disable', '--name=showNonElevatedWarnings'
-            ) -FailureMessage 'Chocolatey non-elevated warning configuration'
-        }
-    } else {
-        Write-Verbose "Run once as an administrator to disable Chocolatey's showNonElevatedWarnings." -Verbose
-    }
-
-    if ($PSCmdlet.ShouldProcess('Chocolatey packages', 'Upgrade Chocolatey and all packages')) {
-        $UpgradeArguments = @('-y', '--limit-output', '--accept-license', '--no-color')
-        $SelfUpdateArguments = @('upgrade', 'chocolatey') + $UpgradeArguments
-        $PackageUpdateArguments = @('upgrade', 'all') + $UpgradeArguments
-        Invoke-UpdateNativeCommand -Name 'choco' -ArgumentList $SelfUpdateArguments -FailureMessage 'Chocolatey self-update'
-        Invoke-UpdateNativeCommand -Name 'choco' -ArgumentList $PackageUpdateArguments -FailureMessage 'Chocolatey package update'
-    }
-
-    Write-Information ' ' -InformationAction Continue
 }
 
 function Test-IsElevated {
@@ -800,38 +751,77 @@ function Test-IsElevated {
 function Update-AllTheThings {
     <#
     .SYNOPSIS
-    Update all the things!
+    Update selected PowerShell resources, packages and command-line tools.
 
     .DESCRIPTION
-    A script to automatically update all PowerShell modules, PowerShell Help, GitHub CLI extensions, GitHub Copilot CLI, and packages (apt, brew, Chocolatey, WinGet).
+    Update stable PowerShell modules, scripts and help, supported platform packages,
+    GitHub CLI extensions and GitHub Copilot CLI. On macOS, list system updates and
+    upgrade Homebrew packages. Chocolatey requires an explicit opt-in.
+    Repository trust and global Chocolatey settings are left unchanged.
+    Prepare providers and review trust before scheduling a run. WinGet accepts source
+    and package agreements. Chocolatey accepts licenses for the requested upgrades.
+    WinGet skips unidentified Windows systems. On Windows Server, -Confirm:$false
+    skips WinGet unless -AcceptPrompts is also present. The dedicated Server
+    prompt defaults to No. With -Confirm or a Low or Medium ConfirmPreference,
+    the standard PowerShell confirmation applies and may default to Yes.
+    Interactive PowerShell updates warn and continue on failure unless error or
+    warning handling is set to Stop. To use the standalone script, dot-source it first.
+
+    .PARAMETER Only
+    Run just the named targets in the usual order. Cannot be combined with skip
+    switches or IncludeChocolatey. Selecting Chocolatey opts in to its updates.
 
     .PARAMETER SkipModules
-    Skip the step that updates PowerShell modules.
+    Skip PowerShell modules.
 
     .PARAMETER SkipScripts
-    Skip the step that updates PowerShell scripts.
+    Skip PowerShell scripts.
 
     .PARAMETER SkipHelp
-    Skip the step that updates PowerShell help.
+    Skip PowerShell help.
 
     .PARAMETER SkipWinGet
-    Skip the step that updates WinGet packages.
+    Skip WinGet packages.
 
     .PARAMETER IncludeChocolatey
-    Include Chocolatey package updates.
+    Upgrade Chocolatey and its packages. The legacy alias SkipChoco also enables them.
 
     .PARAMETER AcceptPrompts
-    Automatically accept prompts to install updates in Linux (apt, dnf) and continue WinGet updates on Windows Server without showing the extra server confirmation prompt.
+    Automatically accept prompts for Linux upgrades (apt and dnf) and authorize
+    WinGet updates on Windows Server. This does not suppress PowerShell confirmation.
+
+    .PARAMETER NonInteractive
+    Suppress console feedback and avoid prompting. Skip targets needing further
+    consent, Homebrew, Copilot and unelevated Chocolatey. PowerShell updates use a
+    separate session without a prompting host. Update failures stop the run.
+    Cannot be combined with Confirm. Third-party installers may display their own UI.
+
+    .PARAMETER PassThru
+    Emit one result per selected target with Target, Status and Message.
+    Completed means the command succeeded, even if nothing needed updating.
 
     .EXAMPLE
-    Update-AllTheThings
+    Update-AllTheThings -WhatIf
 
-    Updates all of the things it can!
+    Preview the default targets without running updates or changing persistent settings.
 
     .EXAMPLE
-    Update-AllTheThings -AcceptPrompts
+    Update-AllTheThings -Only Modules, Scripts, Help -Confirm
 
-    Updates all of the things and automatically accepts Linux package upgrade prompts and the additional WinGet confirmation prompt on Windows Server.
+    Review PowerShell updates interactively without invoking package managers or optional tools.
+
+    .EXAMPLE
+    Update-AllTheThings -Only Apt, Dnf -NonInteractive -AcceptPrompts -PassThru
+
+    Approve Linux upgrades for a scheduled job. Run as root or configure non-interactive sudo first.
+
+    .EXAMPLE
+    Update-AllTheThings -Only WinGet, GitHubCLI -NonInteractive -PassThru
+
+    Update Windows client packages and GitHub CLI extensions. Without AcceptPrompts, Windows Server skips WinGet.
+
+    .OUTPUTS
+    None by default. With PassThru, a PSCustomObject per target with status Completed, Skipped, WhatIf or Failed.
 
     .NOTES
     Author: Sam Erde
@@ -845,40 +835,95 @@ function Update-AllTheThings {
     )]
     [System.Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification = 'This is what we do.')]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'Interactive Use')]
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '', Justification = 'WhatIf and Confirm are forwarded to private helpers that call ShouldProcess.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSShouldProcess', '', Justification = 'Each target has its own ShouldProcess decision.')]
     [Alias('uatt')]
     param (
-        # Skip the step that updates PowerShell modules
         [Parameter()]
         [switch]$SkipModules,
 
-        # Skip the step that updates PowerShell scripts
         [Parameter()]
         [switch]$SkipScripts,
 
-        # Skip the step that updates PowerShell help
         [Parameter()]
         [switch]$SkipHelp,
 
-        # Skip the step that updates WinGet packages
         [Parameter()]
         [switch]$SkipWinGet,
 
-        # Include Chocolatey package updates
         [Parameter()]
         [Alias('SkipChoco')]
         [switch]$IncludeChocolatey,
 
-        # Automatically accept prompts to install updates
         [Parameter()]
-        [switch]$AcceptPrompts
+        [switch]$AcceptPrompts,
+
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [ValidateSet('Modules', 'Scripts', 'Help', 'WinGet', 'Apt', 'Dnf', 'MacOS', 'Homebrew', 'GitHubCLI', 'Copilot', 'Chocolatey')]
+        [string[]]$Only,
+
+        [Parameter()]
+        [switch]$NonInteractive,
+
+        [Parameter()]
+        [switch]$PassThru
     )
 
-    begin {
-        if (Test-PSPreworkoutCommand -Name 'Write-PSPreworkoutTelemetry') {
-            Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
-        }
+    $explicitSelection = $PSBoundParameters.ContainsKey('Only')
+    if ($explicitSelection -and ($SkipModules -or $SkipScripts -or $SkipHelp -or $SkipWinGet -or $IncludeChocolatey)) {
+        throw 'Use -Only by itself, without skip switches or -IncludeChocolatey.'
+    }
+    if ($NonInteractive -and $PSBoundParameters['Confirm']) {
+        throw 'Use either -NonInteractive or -Confirm.'
+    }
 
+    # A function imported from a module has a different session state from its caller.
+    # Preserve a wrapping command's preview, confirmation and error policy.
+    $caller = $PSCmdlet.SessionState.PSVariable
+    if (-not $PSBoundParameters.ContainsKey('WhatIf')) {
+        $WhatIfPreference = $caller.GetValue('WhatIfPreference', $WhatIfPreference)
+    }
+    if (-not $PSBoundParameters.ContainsKey('Confirm')) {
+        $ConfirmPreference = $caller.GetValue('ConfirmPreference', $ConfirmPreference)
+    }
+    if (-not $PSBoundParameters.ContainsKey('ErrorAction')) {
+        $ErrorActionPreference = $caller.GetValue('ErrorActionPreference', $ErrorActionPreference)
+    }
+
+    if (-not $PSBoundParameters.ContainsKey('WarningAction')) {
+        $WarningPreference = $caller.GetValue('WarningPreference', $WarningPreference)
+    }
+
+    $options = @{
+        WhatIf         = [bool]$WhatIfPreference
+        NonInteractive = $NonInteractive
+        AcceptPrompts  = $AcceptPrompts
+    }
+    if ($NonInteractive) {
+        # Do not let wildcard defaults re-enable prompts on nested commands.
+        $PSDefaultParameterValues = @{ Disabled = $true }
+        $options.Confirm = $false
+        $ConfirmPreference = 'None'
+        $ProgressPreference = 'SilentlyContinue'
+        $InformationPreference = 'SilentlyContinue'
+        $DebugPreference = 'SilentlyContinue'
+        if ($WarningPreference -eq 'Inquire') { $WarningPreference = 'Continue' }
+        if ($VerbosePreference -eq 'Inquire') { $VerbosePreference = 'Continue' }
+        if ($ErrorActionPreference -eq 'Inquire') { $ErrorActionPreference = 'Stop' }
+    } elseif ($PSBoundParameters.ContainsKey('Confirm')) {
+        $options.Confirm = $PSBoundParameters['Confirm']
+    } elseif ($ConfirmPreference -in 'Low', 'Medium') {
+        $options.Confirm = $true
+    }
+
+    $stopOnFailure = $NonInteractive -or $ErrorActionPreference -eq 'Stop' -or $WarningPreference -eq 'Stop'
+    if ($stopOnFailure) { $options.ErrorAction = 'Stop' }
+
+    if (Test-PSPreworkoutCommand -Name 'Write-PSPreworkoutTelemetry') {
+        Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
+    }
+
+    if (-not $NonInteractive) {
         $Banner = @"
   __  __        __     __         ___   ____
  / / / /__  ___/ /__ _/ /____    / _ | / / /
@@ -894,45 +939,66 @@ function Update-AllTheThings {
         Write-Host $Banner
     }
 
-    process {
-        $CommonParameters = @{}
-        foreach ($CommonParameterName in 'WhatIf', 'Confirm') {
-            if ($PSBoundParameters.ContainsKey($CommonParameterName)) {
-                $CommonParameters[$CommonParameterName] = $PSBoundParameters[$CommonParameterName]
+    $platform = Get-PSPreworkoutPlatform
+    $defaults = [ordered]@{
+        Modules    = -not $SkipModules
+        Scripts    = -not $SkipScripts
+        Help       = -not $SkipHelp
+        WinGet     = $platform -eq 'Windows' -and -not $SkipWinGet
+        Apt        = $platform -eq 'Linux'
+        Dnf        = $platform -eq 'Linux'
+        MacOS      = $platform -eq 'macOS'
+        Homebrew   = $platform -eq 'macOS'
+        GitHubCLI  = $true
+        Copilot    = $true
+        Chocolatey = $IncludeChocolatey
+    }
+    $targets = @(
+        foreach ($name in $defaults.Keys) {
+            if ($explicitSelection) {
+                if ($name -in $Only) { $name }
+            } elseif ($defaults[$name]) {
+                $name
             }
         }
+    )
 
-        $Platform = Get-PSPreworkoutPlatform
-
-        Set-UpdateRepositoryTrust @CommonParameters
-        Update-PowerShellArtifact -SkipModules:$SkipModules -SkipScripts:$SkipScripts -SkipHelp:$SkipHelp @CommonParameters
-
-        if ($Platform -eq 'Windows') {
-            Update-WinGetPackage -Skip:$SkipWinGet -AcceptPrompts:$AcceptPrompts @CommonParameters
-        } else {
-            Write-Verbose '[4] Not Windows. Skipping WinGet.'
+    $counts = @{ Completed = 0; Skipped = 0; WhatIf = 0; Failed = 0 }
+    $failure = $null
+    try {
+        foreach ($name in $targets) {
+            $result = [PSCustomObject]@{ Target = $name; Status = 'Skipped'; Message = '' }
+            if ($failure) {
+                $result.Message = 'An earlier update failed.'
+            } else {
+                try {
+                    Invoke-UpdateTarget -Result $result -Platform $platform @options
+                } catch {
+                    $result.Status = 'Failed'
+                    $result.Message = $_.Exception.Message
+                    if ($stopOnFailure -or $name -notin 'Modules', 'Scripts', 'Help') {
+                        $failure = $_
+                    } else {
+                        # A command-specific warning policy can also terminate. Preserve the original failure.
+                        $updateError = $_
+                        try {
+                            Write-Warning "$name failed. $($result.Message)"
+                        } catch {
+                            $failure = $updateError
+                        }
+                    }
+                }
+            }
+            $counts[$result.Status]++
+            if ($PassThru) { $result }
         }
+        if ($failure) { $PSCmdlet.ThrowTerminatingError($failure) }
 
-        if ($Platform -eq 'Linux') {
-            Update-LinuxPackage -AcceptPrompts:$AcceptPrompts @CommonParameters
-        } else {
-            Write-Verbose '[5] Not Linux. Skipping section.'
+        if (-not $NonInteractive) {
+            Write-UpdateAllTheThingsProgress -CurrentOperation 'Finished' -PercentComplete 100
+            Write-Host ("Completed {0}, skipped {1}, previewed {2}, failed {3}." -f $counts.Completed, $counts.Skipped, $counts.WhatIf, $counts.Failed)
         }
-
-        if ($Platform -eq 'macOS') {
-            Update-MacOSPackage @CommonParameters
-        } else {
-            Write-Verbose '[6] Not macOS. Skipping section.'
-        }
-
-        Update-OptionalCli -CommandName 'gh' @CommonParameters
-        Update-OptionalCli -CommandName 'copilot' @CommonParameters
-        Update-ChocolateyPackage -Include:$IncludeChocolatey @CommonParameters
-    }
-
-    end {
-        Write-Host 'Done.'
-        Write-UpdateAllTheThingsProgress -CurrentOperation 'Finished' -PercentComplete 100
-        Write-UpdateAllTheThingsProgress -Completed
+    } finally {
+        if (-not $NonInteractive) { Write-UpdateAllTheThingsProgress -Completed }
     }
 }

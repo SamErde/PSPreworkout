@@ -22,8 +22,8 @@ Describe 'Update-AllTheThings optional CLI updates' {
         $Result = & $InvokeCli
 
         $Result.Calls | Should -HaveCount 0
-        $Result.Verbose | Should -Contain '[7] Updating GitHub CLI Extensions was skipped because gh was not found.'
-        $Result.Verbose | Should -Contain '[8] Updating GitHub Copilot CLI was skipped because copilot was not found.'
+        $Result.Verbose | Should -Contain 'Updating GitHub CLI Extensions was skipped because gh was not found.'
+        $Result.Verbose | Should -Contain 'Updating GitHub Copilot CLI was skipped because copilot was not found.'
         $Result.Output | Should -HaveCount 0
     }
 
@@ -35,7 +35,7 @@ Describe 'Update-AllTheThings optional CLI updates' {
         $Result.Calls[0].Arguments | Should -BeExactly @('extension', 'upgrade', '--all')
         $Result.Calls[1].Arguments | Should -BeExactly @('update')
         $Result.Information[1..3] | Should -BeExactly @(
-            '[7] Updating GitHub CLI Extensions', '[8] Updating GitHub Copilot CLI', 'Done.'
+            'Updating GitHub CLI Extensions', 'Updating GitHub Copilot CLI', 'Completed 2, skipped 2, previewed 0, failed 0.'
         )
         $Result.Progress | Should -BeExactly @(
             'Updating GitHub CLI Extensions (90%)', 'Updating GitHub Copilot CLI (95%)', 'Finished (100%)', 'Completed'
@@ -55,21 +55,46 @@ Describe 'Update-AllTheThings optional CLI updates' {
         $Result.Calls.Name | Should -BeExactly $Expected
         $Result.HostOutput | Should -BeExactly @($Expected | ForEach-Object { "stdout from $_" })
         $Result.Output | Should -HaveCount 0
-        $Result.ChocolateyCalls | Should -Be 0
-        $Result.Information | Should -Not -Contain 'Done.'
-        $Result.Progress | Should -Not -Contain 'Completed'
+        $Result.Information[-1] | Should -Not -Match '^Completed'
+        $Result.Progress[-1] | Should -Be 'Completed'
+        $Result.Progress | Should -Not -Contain 'Finished (100%)'
     }
 
     It 'previews all available updates without invoking tools or prompting for Server consent' {
         $Result = & $InvokeCli -TestPlatform Windows -Available 'winget', 'gh', 'copilot' -Options @{ WhatIf = $true }
 
         $Result.Calls | Should -HaveCount 0
-        $Result.CaptionChecks | Should -Be 0
+        $Result.ProductChecks | Should -Be 0
         $Result.ServerPrompts | Should -Be 0
         $Result.Progress | Should -BeExactly @(
             'Updating WinGet Packages (80%)', 'Updating GitHub CLI Extensions (90%)'
             'Updating GitHub Copilot CLI (95%)', 'Finished (100%)', 'Completed'
         )
         $Result.Output | Should -HaveCount 0
+    }
+
+    It 'streams the failed target and skips later work before propagating a native error' {
+        $Options = @{ Only = 'GitHubCLI', 'Copilot'; PassThru = $true }
+        $Result = & $InvokeCli -Available 'gh', 'copilot' -FailTool gh -Options $Options
+        $Result.Calls.Name | Should -BeExactly 'gh'
+        $Result.Output.Target | Should -BeExactly @('GitHubCLI', 'Copilot')
+        $Result.Output.Status | Should -BeExactly @('Failed', 'Skipped')
+        $Result.Output[0].Message | Should -BeExactly $Result.Failure
+        $Result.Failure | Should -Match 'exit code 23'
+    }
+
+    It 'runs quietly, selects each requested target once and reports unsafe tools' {
+        $Options = @{ Only = 'Copilot', 'GitHubCLI', 'githubcli'; PassThru = $true; NonInteractive = $true }
+        $Result = & $InvokeCli -Available 'gh', 'copilot', 'winget' -TestPlatform Windows -Options $Options
+        $Result.Calls.Name | Should -BeExactly 'gh'
+        $Result.Calls[0].Arguments | Should -BeExactly @('extension', 'upgrade', '--all')
+        $Result.ProductChecks | Should -Be 0
+        $Result.Output.Target | Should -BeExactly @('GitHubCLI', 'Copilot')
+        $Result.Output.Status | Should -BeExactly @('Completed', 'Skipped')
+        $Result.Output[1].Message | Should -Match 'interactively'
+        $Result.Progress | Should -HaveCount 0
+        $Result.HostOutput | Should -HaveCount 0
+        $Result.Information | Should -HaveCount 0
+        $Result.Warnings | Should -HaveCount 1
     }
 }

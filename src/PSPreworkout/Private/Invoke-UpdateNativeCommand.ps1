@@ -16,6 +16,9 @@ function Invoke-UpdateNativeCommand {
     .PARAMETER FailureMessage
     Context included in the terminating error when the command fails.
 
+    .PARAMETER NonInteractive
+    Run with closed input and child-scoped prompt controls.
+
     .PARAMETER Command
     An invocation seam used by unit tests.
 
@@ -37,17 +40,25 @@ function Invoke-UpdateNativeCommand {
         [ValidateNotNullOrEmpty()]
         [string]$FailureMessage,
 
+        [switch]$NonInteractive,
+
         [Parameter(DontShow)]
         [ValidateNotNull()]
         [scriptblock]$Command = {
             param($CommandName, $CommandArguments)
 
+            # A PowerShell shim can fail without changing the previous native exit code.
+            $ErrorActionPreference = 'Stop'
             & $CommandName @CommandArguments | Out-Host
             return $LASTEXITCODE
         }
     )
 
-    $ExitCode = & $Command $Name $ArgumentList
+    if ($NonInteractive) {
+        $ExitCode = Invoke-UnattendedNativeCommand -Name $Name -ArgumentList $ArgumentList
+    } else {
+        $ExitCode = & $Command $Name $ArgumentList
+    }
     if ($ExitCode -ne 0) {
         throw "$FailureMessage failed with exit code $ExitCode."
     }

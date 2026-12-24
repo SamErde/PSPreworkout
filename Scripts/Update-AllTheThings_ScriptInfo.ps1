@@ -1,5 +1,5 @@
 <#PSScriptInfo
-.DESCRIPTION A script to automatically update all PowerShell modules, PowerShell Help, GitHub CLI extensions, GitHub Copilot CLI, and packages (apt, brew, Chocolatey, WinGet).
+.DESCRIPTION Dot-source this script, then call Update-AllTheThings to update selected PowerShell resources, packages and command-line tools interactively or unattended.
 .VERSION 0.6.1
 .GUID 3a1a1ec9-0ef6-4f84-963d-be1505dab6a8
 .AUTHOR Sam Erde

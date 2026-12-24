@@ -40,53 +40,72 @@ Describe 'Update-AllTheThings compatibility helpers' {
         }
     }
 
-    Context 'Get-WindowsOperatingSystemCaption' {
+    It 'requires a launchable executable for unattended native targets' {
+        function Get-FunctionOnlyTool { throw 'Unexpected invocation' }
+        Test-PSPreworkoutCommand -Name Get-FunctionOnlyTool | Should -BeTrue
+        Test-PSPreworkoutCommand -Name Get-FunctionOnlyTool -ApplicationOnly | Should -BeFalse
+    }
+
+    Context 'Get-WindowsProductType' {
         BeforeEach {
-            $script:AvailableCommands = @()
+            $script:AvailableCommands = @('Get-CimInstance', 'Get-WmiObject')
             Mock Test-PSPreworkoutCommand { $Name -in $script:AvailableCommands }
-            Mock Get-CimOperatingSystemCaption
-            Mock Get-WmiOperatingSystemCaption
-            Mock Write-Verbose
         }
 
-        It 'uses CIM when it is available' {
-            $script:AvailableCommands = @('Get-CimInstance')
-            Mock Get-CimOperatingSystemCaption { 'Windows 11 Pro' }
-
-            Get-WindowsOperatingSystemCaption | Should -Be 'Windows 11 Pro'
-
-            Should -Invoke Get-CimOperatingSystemCaption -Exactly 1
-            Should -Invoke Get-WmiOperatingSystemCaption -Exactly 0
+        It 'prefers CIM to WMI' {
+            Get-WindowsProductType -CimQuery { 1 } -WmiQuery { 3 } | Should -Be 1
         }
 
         It 'falls back to WMI when CIM fails' {
-            $script:AvailableCommands = @('Get-CimInstance', 'Get-WmiObject')
-            Mock Get-CimOperatingSystemCaption { throw 'CIM failure' }
-            Mock Get-WmiOperatingSystemCaption { 'Windows Server 2025 Datacenter' }
-
-            Get-WindowsOperatingSystemCaption | Should -Be 'Windows Server 2025 Datacenter'
-
-            Should -Invoke Get-CimOperatingSystemCaption -Exactly 1
-            Should -Invoke Get-WmiOperatingSystemCaption -Exactly 1
+            Get-WindowsProductType -CimQuery { throw 'CIM failure' } -WmiQuery { 2 } | Should -Be 2
         }
 
-        It 'returns no caption when neither API is available' {
-            Get-WindowsOperatingSystemCaption | Should -BeNullOrEmpty
-
-            Should -Invoke Get-CimOperatingSystemCaption -Exactly 0
-            Should -Invoke Get-WmiOperatingSystemCaption -Exactly 0
+        It 'ignores remote defaults when determining local Server consent' {
+            function Get-TestProductType {
+                [CmdletBinding()]
+                param([string]$ComputerName)
+                if ($ComputerName) { return 1 }
+                return 3
+            }
+            $PSDefaultParameterValues = @{ 'Get-TestProductType:ComputerName' = 'RemoteClient' }
+            Get-TestProductType | Should -Be 1
+            Get-WindowsProductType -CimQuery { Get-TestProductType } | Should -Be 3
+            Get-WindowsProductType -CimQuery { throw 'No CIM' } -WmiQuery { Get-TestProductType } | Should -Be 3
+            Get-TestProductType | Should -Be 1
         }
-    }
 
-    Context 'operating-system query wrappers' {
-        It 'returns the CIM query result' {
-            Get-CimOperatingSystemCaption -Query { 'Windows 11 Pro' } |
-                Should -Be 'Windows 11 Pro'
+        It 'does not call implicit remoting proxies for local Windows identification' {
+            $script:proxyCalls = 0
+            function Get-TestRemoteClient {
+                $script:proxyCalls++
+                [PSCustomObject]@{ PSComputerName = 'RemoteClient'; ProductType = 1 }
+            }
+            Set-Alias -Scope Local -Name Get-CimInstance -Value Get-TestRemoteClient
+            Set-Alias -Scope Local -Name Get-WmiObject -Value Get-TestRemoteClient
+            $script:AvailableCommands = @('Get-CimInstance')
+            $null = Get-WindowsProductType
+            $script:AvailableCommands = @('Get-WmiObject')
+            $null = Get-WindowsProductType
+            $script:proxyCalls | Should -Be 0
         }
 
-        It 'returns the WMI query result' {
-            Get-WmiOperatingSystemCaption -Query { 'Windows Server 2025 Datacenter' } |
-                Should -Be 'Windows Server 2025 Datacenter'
+        It 'requires the local cmdlet even when a module exports a same-named function' {
+            Mock Get-Command { throw 'Only a proxy function is available.' } -ParameterFilter {
+                $CommandType -eq 'Cmdlet' -and [string]$Name -in 'CimCmdlets\Get-CimInstance', 'Microsoft.PowerShell.Management\Get-WmiObject'
+            }
+            Get-WindowsProductType | Should -BeNullOrEmpty
+            Should -Invoke Get-Command -Exactly 2 -ParameterFilter {
+                $CommandType -eq 'Cmdlet' -and [string]$Name -in 'CimCmdlets\Get-CimInstance', 'Microsoft.PowerShell.Management\Get-WmiObject'
+            }
+        }
+
+        It 'returns no type when both queries fail' {
+            Get-WindowsProductType -CimQuery { throw 'CIM failure' } -WmiQuery { throw 'WMI failure' } | Should -BeNullOrEmpty
+        }
+
+        It 'returns no type without CIM or WMI' {
+            $script:AvailableCommands = @()
+            Get-WindowsProductType -CimQuery { 1 } -WmiQuery { 1 } | Should -BeNullOrEmpty
         }
     }
 
@@ -125,6 +144,12 @@ Describe 'Update-AllTheThings compatibility helpers' {
             $script:InvokedArguments | Should -Be @('update', '-y')
         }
 
+        It 'does not mistake a stale zero exit code for success when a shim reports an error' {
+            function Invoke-TestShim { Write-Error 'Shim failed' }
+            $LASTEXITCODE = 0
+            { Invoke-UpdateNativeCommand -Name Invoke-TestShim -FailureMessage 'Shim' -ErrorAction Continue } | Should -Throw '*Shim failed*'
+        }
+
         It 'throws with context when the native command fails' {
             {
                 Invoke-UpdateNativeCommand -Name 'package-manager' -FailureMessage 'Package update' `
@@ -156,5 +181,40 @@ Describe 'Update-AllTheThings compatibility helpers' {
                 $Id -eq 0 -and $Completed
             }
         }
+    }
+}
+
+Describe 'Unattended process isolation' {
+    It 'rejects input in a hostless PowerShell session' {
+        { Invoke-UnattendedPowerShell -Name Read-Host } | Should -Throw
+        { Invoke-UnattendedPowerShell -Name Write-Error -Parameters @{ Message = 'test error' } } | Should -Throw '*test error*'
+        Invoke-UnattendedPowerShell -Name Write-Output -Parameters @{ InputObject = 'test result' } | Should -Be 'test result'
+    }
+
+    It 'retains warnings from a PowerShell command that terminates' {
+        $fixture = Join-Path $TestDrive 'warning.ps1'
+        Set-Content -LiteralPath $fixture -Value "Write-Warning 'before failure'; throw 'failure'"
+        $warnings = @()
+        try {
+            Invoke-UnattendedPowerShell -Name $fixture -WarningVariable warnings -WarningAction SilentlyContinue
+        } catch {
+            $_.Exception.Message | Should -Match 'failure'
+        }
+        $warnings | Should -Match 'before failure'
+    }
+
+    It 'closes stdin, scopes prompt controls to the child and returns only its exit code' {
+        $script:ChildPath = (Get-Process -Id $PID).Path
+        $original = $env:GH_PROMPT_DISABLED
+        Mock Get-Command { [PSCustomObject]@{ Source = $script:ChildPath } } -ParameterFilter { $Name -eq 'gh' }
+        $arguments = @(
+            '-NoProfile', '-NonInteractive', '-Command'
+            'Write-Output', 'noise;'
+            'if([Console]::In.Read()-eq-1-and$env:GH_PROMPT_DISABLED-eq1-and$env:GIT_TERMINAL_PROMPT-eq0){exit(23)}'
+        )
+        $code = @(Invoke-UnattendedNativeCommand -Name gh -ArgumentList $arguments)
+        $code | Should -HaveCount 1
+        $code[0] | Should -Be 23
+        $env:GH_PROMPT_DISABLED | Should -BeExactly $original
     }
 }

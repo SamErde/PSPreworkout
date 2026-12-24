@@ -1,103 +1,112 @@
 BeforeAll {
-    # Protect direct Invoke-Pester runs before importing or invoking module commands.
     $env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'
-
     . (Join-Path -Path $PSScriptRoot -ChildPath '..\Helpers\Update-AllTheThings.TestHelpers.ps1')
 }
 
-Describe 'Update-AllTheThings package-manager helpers' {
+Describe 'Update-AllTheThings package managers' {
     BeforeEach {
-        $script:AvailableCommands = @()
-
+        $script:AvailableCommands = @('apt', 'dnf', 'choco', 'softwareupdate', 'brew')
         Mock Test-PSPreworkoutCommand { $Name -in $script:AvailableCommands }
+        Mock Get-PSPreworkoutPlatform { 'Linux' }
         Mock Test-IsElevated { $true }
         Mock Invoke-UpdateNativeCommand
+        Mock Write-Host
         Mock Write-Information
-        Mock Write-Verbose
         Mock Write-Warning
-        Mock Write-UpdateAllTheThingsProgress
+        Mock Write-Progress
     }
 
-    Context 'Linux package updates' {
-        It 'updates apt non-interactively without sudo when elevated' {
-            $script:AvailableCommands = @('apt')
-
-            Update-LinuxPackage -AcceptPrompts -Confirm:$false
-
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
-                $Name -eq 'apt' -and ($ArgumentList -join ' ') -eq 'update'
-            }
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
-                $Name -eq 'apt' -and ($ArgumentList -join ' ') -eq 'upgrade -y'
-            }
+    It 'runs only apt as root with acceptance' {
+        Update-AllTheThings -Only Apt -AcceptPrompts -NonInteractive
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 2
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
+            $Name -eq 'apt' -and $NonInteractive -and ($ArgumentList -join ' ') -eq 'update'
         }
-
-        It 'uses sudo for dnf when not elevated' {
-            $script:AvailableCommands = @('dnf')
-            Mock Test-IsElevated { $false }
-
-            Update-LinuxPackage -Confirm:$false
-
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
-                $Name -eq 'sudo' -and ($ArgumentList -join ' ') -eq 'dnf update'
-            }
-        }
-
-        It 'does not invoke package managers during WhatIf' {
-            $script:AvailableCommands = @('apt', 'dnf')
-
-            Update-LinuxPackage -WhatIf
-
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 0
-        }
-
-        It 'does not inspect elevation when no supported package manager is installed' {
-            Update-LinuxPackage
-
-            Should -Invoke Test-IsElevated -Exactly 0
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 0
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
+            $Name -eq 'apt' -and $NonInteractive -and ($ArgumentList -join ' ') -eq 'upgrade -y'
         }
     }
 
-    Context 'macOS package updates' {
-        It 'updates system software and Homebrew' {
-            $script:AvailableCommands = @('brew')
-
-            Update-MacOSPackage -Confirm:$false
-
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
-                $Name -eq 'softwareupdate' -and ($ArgumentList -join ' ') -eq '-l'
-            }
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
-                $Name -eq 'brew' -and ($ArgumentList -join ' ') -eq 'update'
-            }
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
-                $Name -eq 'brew' -and ($ArgumentList -join ' ') -eq 'upgrade'
-            }
+    It 'keeps interactive sudo for dnf and does not assume consent' {
+        Mock Test-IsElevated { $false }
+        Update-AllTheThings -Only Dnf -Confirm:$false
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
+            $Name -eq 'sudo' -and ($ArgumentList -join ' ') -eq 'dnf update'
         }
     }
 
-    Context 'Chocolatey package updates' {
-        It 'updates Chocolatey features and packages when included and elevated' {
-            $script:AvailableCommands = @('choco')
+    It 'requires consent before running either Linux updater unattended' {
+        $Results = Update-AllTheThings -Only Apt, Dnf -NonInteractive -PassThru
+        $Results.Status | Should -Be @('Skipped', 'Skipped')
+        $Results[0].Message | Should -Match 'AcceptPrompts'
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 0
+        Should -Invoke Test-IsElevated -Exactly 0
+    }
 
-            Update-ChocolateyPackage -Include -Confirm:$false
-
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 4
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
-                ($ArgumentList -join ' ') -eq 'upgrade chocolatey -y --limit-output --accept-license --no-color'
-            }
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
-                ($ArgumentList -join ' ') -eq 'upgrade all -y --limit-output --accept-license --no-color'
-            }
+    It 'prevents sudo and debconf prompts on an approved Linux run' {
+        Mock Test-IsElevated { $false }
+        Update-AllTheThings -Only Apt, Dnf -AcceptPrompts -NonInteractive
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 3 -ParameterFilter { $Name -eq 'sudo' -and $NonInteractive }
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
+            ($ArgumentList -join ' ') -eq '-n DEBIAN_FRONTEND=noninteractive apt update'
         }
-
-        It 'does not invoke Chocolatey when it is not included' {
-            $script:AvailableCommands = @('choco')
-
-            Update-ChocolateyPackage
-
-            Should -Invoke Invoke-UpdateNativeCommand -Exactly 0
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
+            ($ArgumentList -join ' ') -eq '-n DEBIAN_FRONTEND=noninteractive apt upgrade -y'
         }
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
+            ($ArgumentList -join ' ') -eq '-n dnf update -y'
+        }
+    }
+
+    It 'does not invoke package managers during WhatIf' {
+        $Results = Update-AllTheThings -Only Apt, Dnf -WhatIf -PassThru
+        $Results.Status | Should -Be @('WhatIf', 'WhatIf')
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 0
+    }
+
+    It 'does not inspect elevation for unavailable tools' {
+        $script:AvailableCommands = @()
+        Update-AllTheThings -Only Apt, Dnf
+        Should -Invoke Test-IsElevated -Exactly 0
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 0
+    }
+
+    It 'lists system updates and upgrades Homebrew on macOS' {
+        Mock Get-PSPreworkoutPlatform { 'macOS' }
+        Update-AllTheThings -Only MacOS, Homebrew -Confirm:$false
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 3
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter { $Name -eq 'softwareupdate' -and $ArgumentList[0] -eq '-l' }
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter { $Name -eq 'brew' -and $ArgumentList[0] -eq 'update' }
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter { $Name -eq 'brew' -and $ArgumentList[0] -eq 'upgrade' }
+    }
+
+    It 'skips Homebrew and unelevated Chocolatey unattended' {
+        Mock Get-PSPreworkoutPlatform { 'macOS' }
+        Mock Test-IsElevated { $false }
+        $Results = Update-AllTheThings -Only Homebrew, Chocolatey -PassThru -NonInteractive
+        $Results.Status | Should -Be @('Skipped', 'Skipped')
+        $Results[1].Message | Should -Match 'elevation'
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 0
+    }
+
+    It 'opts in to Chocolatey without writing global settings using <Mode>' -ForEach @(
+        @{ Mode = 'Only'; Options = @{ Only = 'Chocolatey'; NonInteractive = $true } }
+        @{ Mode = 'IncludeChocolatey'; Options = @{ IncludeChocolatey = $true; SkipModules = $true; SkipScripts = $true; SkipHelp = $true } }
+    ) {
+        $script:AvailableCommands = @('choco')
+        Update-AllTheThings @Options
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 2
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
+            ($ArgumentList -join ' ') -eq 'upgrade chocolatey -y --limit-output --accept-license --no-color'
+        }
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 1 -ParameterFilter {
+            ($ArgumentList -join ' ') -eq 'upgrade all -y --limit-output --accept-license --no-color'
+        }
+    }
+
+    It 'keeps Chocolatey opt-in' {
+        $script:AvailableCommands = @('choco')
+        Update-AllTheThings -SkipModules -SkipScripts -SkipHelp
+        Should -Invoke Invoke-UpdateNativeCommand -Exactly 0
     }
 }
