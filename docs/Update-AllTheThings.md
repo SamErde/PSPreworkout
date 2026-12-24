@@ -33,6 +33,12 @@ This cmdlet has the following aliases:
 
 ## DESCRIPTION
 
+**Check your installed command before scheduling updates.**
+Run `(Get-Command Update-AllTheThings).Parameters.Keys` in the session that will run the job.
+The safeguards on this page apply to commands with `Only`, `NonInteractive` and `PassThru`.
+Earlier releases, including the published 0.6.1 script, can run WinGet on Windows Server with
+`-Confirm:$false` and can change Gallery trust or global Chocolatey settings.
+
 Run `Update-AllTheThings -WhatIf` first to see which targets apply.
 By default the command checks stable PowerShell modules, scripts and help, the platform tools
 listed below, GitHub CLI extensions and GitHub Copilot CLI. Chocolatey is opt-in.
@@ -122,7 +128,7 @@ Ask for confirmation before each operation, including each eligible PowerShell m
 On Windows Server, `-Confirm` or a Low or Medium `$ConfirmPreference` uses the standard
 PowerShell confirmation. It identifies the server and may default to Yes.
 Otherwise, the dedicated Server prompt defaults to No unless consent was already given.
-Explicit `-Confirm:$false` skips Server updates unless
+Explicit `-Confirm:$false` skips WinGet on Windows Server unless
 `-AcceptPrompts` is also present. An unidentified Windows product type always skips WinGet.
 
 ```yaml
@@ -385,7 +391,7 @@ Update-AllTheThings -Only Help -WhatIf
 **Migration.** The updater leaves Gallery trust and global Chocolatey settings unchanged.
 Before scheduling a job, install any required providers and review repository trust and licenses
 under the account that will run it. Previously changed settings are left in place.
-Use `-AcceptPrompts` for approved Server upgrades that previously used only `-Confirm:$false`.
+Use `-AcceptPrompts` for approved WinGet upgrades on Windows Server that previously used only `-Confirm:$false`.
 
 Use a non-interactive PowerShell host for scheduled jobs as well as the function switch.
 Unattended PowerShell updates cannot answer provider or license prompts and may fail.

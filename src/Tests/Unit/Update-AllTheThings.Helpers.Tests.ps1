@@ -259,6 +259,8 @@ exit $LASTEXITCODE
         It 'leaves a wrapped native prompt on stderr without requiring a newline' {
             $Helper = (Get-Command Invoke-UpdateNativeCommand).ScriptBlock.File
             $Probe = @'
+# Windows PowerShell can serialize module-loading progress as CLIXML on stderr.
+$ProgressPreference = 'SilentlyContinue'
 . $env:TEST_UPDATE_HELPER
 function Invoke-TestShim {
     & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command "[Console]::Error.Write('prompt>')"
@@ -268,7 +270,7 @@ Invoke-UpdateNativeCommand -Name Invoke-TestShim -FailureMessage 'Shim'
             $Encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Probe))
             $Start = [System.Diagnostics.ProcessStartInfo]::new()
             $Start.FileName = (Get-Process -Id $PID).Path
-            $Start.Arguments = "-NoProfile -NonInteractive -EncodedCommand $Encoded"
+            $Start.Arguments = "-NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $Encoded"
             $Start.UseShellExecute = $false
             $Start.EnvironmentVariables['TEST_UPDATE_HELPER'] = $Helper
             $Start.RedirectStandardError = $true
