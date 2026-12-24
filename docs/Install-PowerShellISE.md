@@ -29,18 +29,30 @@ This cmdlet has no aliases.
 
 ## DESCRIPTION
 
-This script installs Windows PowerShell ISE if it was not installed or previously removed.
-It includes a step that
-temporarily resets the Windows Automatic Update server source in the registry, which may resolve errors that some
-systems experience while trying to add Windows Capabilities.
+Run this command as an administrator on Windows. It installs the ISE capability on Windows clients
+or the ISE feature on Windows Server. If ISE is already installed, the command reports that and exits.
+
+The command uses the configured installation source. It does not change Windows Update policy or
+restart the Windows Update service. If the source lacks the required files, ask your administrator
+to make them available.
 
 ## EXAMPLES
 
 ### EXAMPLE 1
 
 ```powershell
+Install-PowerShellISE -WhatIf
+```
+
+Preview the installation without making changes.
+
+### EXAMPLE 2
+
+```powershell
 Install-PowerShellISE
 ```
+
+Install ISE if it is missing.
 
 ## PARAMETERS
 
