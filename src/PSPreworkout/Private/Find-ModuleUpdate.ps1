@@ -1,5 +1,6 @@
 function Get-ModuleUpdateRepository {
     [CmdletBinding()]
+    [OutputType([hashtable])]
     param([string]$Provider, [string]$Name)
 
     $query = @{ ErrorAction = 'Stop' }
@@ -21,6 +22,7 @@ function Get-ModuleUpdateRepository {
 
 function Get-GalleryModuleVersion {
     [CmdletBinding()]
+    [OutputType([hashtable])]
     param([object[]]$Modules)
 
     # At most 20 results per request (stable and absolute latest for ten exact IDs).
