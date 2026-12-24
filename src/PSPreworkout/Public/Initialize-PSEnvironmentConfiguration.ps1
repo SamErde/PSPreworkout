@@ -5,6 +5,8 @@ function Initialize-PSEnvironmentConfiguration {
 
     .DESCRIPTION
     Install supporting packages, configure git, and set your console font with this function.
+    On Windows, set Windows Terminal as the default terminal only if its packaged wt.exe is present.
+    If a write fails, setup attempts to restore the previous terminal preferences.
 
     .PARAMETER Name
     Your name to be used for git commits.
@@ -252,31 +254,11 @@ function Initialize-PSEnvironmentConfiguration {
         #endregion Install Packages
 
         #region Windows Terminal
-        if ($IsWindows -or ($PSVersionTable.PSEdition -eq 'Desktop')) {
-            $KeyPath = 'HKCU:\Console\%%Startup'
-            if (-not (Test-Path -Path $KeyPath)) {
-                try {
-                    if ($PSCmdlet.ShouldProcess($KeyPath, 'Create registry key')) {
-                        New-Item -Path $KeyPath >$null
-                    }
-                } catch {
-                    throw "Failed to create registry key: $_"
-                }
-            } else {
-                Write-Verbose -Message "Key already exists: $KeyPath"
-            }
-
-            # Set Windows Terminal as the default terminal application if it is installed on this system.
-            if (Test-Path -Path "$env:LOCALAPPDATA\Microsoft\WindowsApps\Microsoft.WindowsTerminal_8wekyb3d8bbwe\wt.exe" -PathType Leaf) {
-                # Set Windows Terminal as the default terminal application for Windows.
-                try {
-                    if ($PSCmdlet.ShouldProcess($KeyPath, 'Set Windows Terminal as default terminal')) {
-                        New-ItemProperty -Path $KeyPath -Name 'DelegationConsole' -Value '{2EACA947-7F5F-4CFA-BA87-8F7FBEEFBE69}' -Force >$null
-                        New-ItemProperty -Path $KeyPath -Name 'DelegationTerminal' -Value '{E12CFF52-A866-4C77-9A90-F570A7AA2C6B}' -Force >$null
-                    }
-                } catch {
-                    throw "Failed to set default terminal: $_"
-                }
+        if ((Get-PSPreworkoutPlatform) -eq 'Windows') {
+            $terminalPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\Microsoft.WindowsTerminal_8wekyb3d8bbwe\wt.exe"
+            if ((Test-Path -LiteralPath $terminalPath -PathType Leaf) -and
+                $PSCmdlet.ShouldProcess('HKCU:\Console\%%Startup', 'Set Windows Terminal as default terminal')) {
+                Invoke-WindowsTerminalDelegation
             }
         } else {
             Write-Verbose 'Windows Terminal registry configuration is only supported on Windows.'
