@@ -1,21 +1,20 @@
 function Initialize-PSEnvironmentConfiguration {
     <#
     .SYNOPSIS
-    Initialize configuration your PowerShell environment and git.
+    Configure Git, install tools and customize your PowerShell session.
 
     .DESCRIPTION
-    Install supporting packages, configure git, and set your console font with this function.
-    On Windows, set Windows Terminal as the default terminal only if its packaged wt.exe is present.
+    Preview the changes with -WhatIf. This command sets your global Git identity, configures
+    PSReadLine and console encoding, and installs modules and WinGet packages by default.
+    Unless you specify -SkipModules, setup trusts PSGallery and installs Pester with -SkipPublisherCheck.
+    On Windows, setup sets Windows Terminal as the default terminal only if its packaged wt.exe is present.
     If a write fails, setup attempts to restore the previous terminal preferences.
 
     .PARAMETER Name
-    Your name to be used for git commits.
+    The global Git user name to use for commits.
 
     .PARAMETER Email
-    Your email to be used for git commits.
-
-    .PARAMETER CentralProfile
-    The file path to your central PowerShell profile.
+    The global Git email address to use for commits.
 
     .PARAMETER Font
     The font family for the current user's Windows Console Host default and existing application
@@ -23,41 +22,35 @@ function Initialize-PSEnvironmentConfiguration {
     changes remain in place and initialization continues with a warning.
 
     .PARAMETER Modules
-    PowerShell modules to install.
+    Modules to install for the current user and import. This list replaces the defaults.
 
     .PARAMETER SkipModules
-    Option to skip installation of default modules.
-
-    .PARAMETER PickModules
-    Choose which modules you want to install.
+    Skip installation and import of the default or custom module list. Leave PSGallery trust
+    unchanged and skip Pester installation. On Linux and macOS, also skip installation and
+    configuration of Microsoft.PowerShell.UnixTabCompletion. Git, PSReadLine and terminal
+    settings still apply. To skip WinGet packages too, add -SkipPackages.
 
     .PARAMETER Packages
-    Packages to install with winget.
+    WinGet package IDs to install for the current user. This list replaces the defaults.
+    Setup requests silent installation and accepts package and source agreements.
 
     .PARAMETER SkipPackages
-    Option to skip installation of default packages.
-
-    .PARAMETER PickPackages
-    Choose which packages you want to install.
+    Skip the WinGet package list. Use this on Linux and macOS. On Windows, setup still checks
+    for an existing Windows Terminal installation.
 
     .EXAMPLE
-    Initialize-PSEnvironmentConfiguration -Name 'Sam Erde' -Email 'sam@example.local' -Font 'FiraCode Nerd Font'
+    Initialize-PSEnvironmentConfiguration -Name 'Sam Erde' -Email 'sam@example.local' -Font 'FiraCode Nerd Font' -WhatIf
 
-    Initialize the PowerShell working environment with a custom font, and set my name and email address for Git commits.
+    Preview setup, including the global Git identity and Windows Console Host font changes.
+
+    .EXAMPLE
+    Initialize-PSEnvironmentConfiguration -Name 'Sam Erde' -Email 'sam@example.local' -SkipModules -SkipPackages -WhatIf
+
+    Preview Git and session setup without changing Gallery trust or installing modules or packages.
 
     .NOTES
-    Author: Sam Erde
-    Version: 0.0.3
-    Modified: 2024/11/08
-
-    To Do
-        Add status/verbose output of changes being made
-        Create basic starter profile if none exist
-        Create dot-sourced profile
-        Create interactive picker for packages and modules (separate functions)
-        Bootstrap Out-GridView or Out-ConsoleGridView for the interactive picker
-        Do not install already installed packages
-        Do not install ConsoleGuiTools in Windows PowerShell
+    Git must already be on PATH to set your identity. Setup runs Git configuration before installing packages.
+    Use -Confirm to review individual changes.
     #>
 
     [CmdletBinding(SupportsShouldProcess, HelpUri = 'https://day3bits.com/PSPreworkout/Initialize-PSEnvironmentConfiguration')]
@@ -134,7 +127,7 @@ function Initialize-PSEnvironmentConfiguration {
 
 
         #region Install PowerShell modules
-        if ($PSCmdlet.ShouldProcess('PSGallery', 'Set PowerShellGet repository as trusted')) {
+        if (-not $SkipModules -and $PSCmdlet.ShouldProcess('PSGallery', 'Set PowerShellGet repository as trusted')) {
             Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
         }
         if ($Modules -and -not $SkipModules.IsPresent) {
@@ -157,7 +150,7 @@ function Initialize-PSEnvironmentConfiguration {
             }
         }
         # Update Pester and ignore the publisher warning
-        if ($PSCmdlet.ShouldProcess('Pester', 'Install latest module with publisher-check bypass')) {
+        if (-not $SkipModules -and $PSCmdlet.ShouldProcess('Pester', 'Install latest module with publisher-check bypass')) {
             Install-Module -Name Pester -Repository PSGallery -SkipPublisherCheck -AllowClobber -Force
         }
         #endregion Install PowerShell modules
@@ -216,7 +209,7 @@ function Initialize-PSEnvironmentConfiguration {
                 Set-PSReadLineOption -PredictionViewStyle ListView -PredictionSource HistoryAndPlugin
             }
 
-            if ($IsLinux -or $IsMacOS) {
+            if (-not $SkipModules -and ($IsLinux -or $IsMacOS)) {
                 if ($PSCmdlet.ShouldProcess('Microsoft.PowerShell.UnixTabCompletion', 'Install and configure Unix tab completion')) {
                     Install-Module Microsoft.PowerShell.UnixTabCompletion
                     Install-PSUnixTabCompletion

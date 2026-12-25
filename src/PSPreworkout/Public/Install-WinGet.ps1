@@ -1,23 +1,33 @@
 function Install-WinGet {
     <#
     .SYNOPSIS
-    Install Winget (beta)
+    Download WinGet and its x64 dependencies on Windows and optionally install them.
 
     .DESCRIPTION
-    Install WinGet on Windows Sandbox (or on builds of Windows 10 prior to build 1709 that did not ship with it
-    preinstalled). This script exists mostly as an exercise, as there are already many ways to install WinGet.
+    Download the App Installer bundle and the x64 VCLibs and XAML packages.
+    The command downloads into a temporary folder under the destination and installs
+    the packages with Add-AppxPackage. It attempts to remove temporary downloads even if installation
+    fails. With -KeepDownload or -DownloadOnly, choose a directory where the package names
+    are available. Existing files are never overwritten.
 
     .PARAMETER DownloadPath
-    Path of the directory to save the downloaded packages in (optional).
+    An existing directory for the packages. The default is the current directory.
 
     .PARAMETER DownloadOnly
-    Download the packages without installing them (optional).
+    Download and keep the packages without installing them.
 
     .PARAMETER KeepDownload
-    Keep the downloaded packages (optional).
+    Keep the completed downloads even if installation is declined or fails.
 
     .EXAMPLE
-    Install-WinGet
+    Install-WinGet -WhatIf
+
+    Preview the download and installation without changing files.
+
+    .EXAMPLE
+    Install-WinGet -DownloadPath $HOME -DownloadOnly
+
+    Save the packages in the home directory without installing them or running WinGet.
 
     .EXAMPLE
     Install-WinGet -KeepDownload
@@ -25,14 +35,9 @@ function Install-WinGet {
     Installs WinGet and keeps the downloaded AppX packages.
 
     .NOTES
-    Author: Sam Erde
-    Version: 0.1.0
-    Modified: 2024-10-23
-
-    To Do:
-    - Check for newer versions of packages on GitHub
-    - Error handling
-    - Create the target folder if it does not already exist
+    Run this experimental command on Windows. Use -WhatIf to preview the steps.
+    With -Confirm, declining the download also skips installation. After a successful
+    installation, run winget -v in a new shell to check the installed version.
 #>
 
     [CmdletBinding(SupportsShouldProcess, HelpUri = 'https://day3bits.com/PSPreworkout/Install-WinGet')]
@@ -40,9 +45,9 @@ function Install-WinGet {
 
         # Path to download the packages to (directory must already exist)
         [Parameter()]
-        [ValidateScript({ Test-Path -Path $_ -PathType Container })]
+        [ValidateScript({ Test-Path -LiteralPath $_ -PathType Container })]
         [string]
-        $DownloadPath,
+        $DownloadPath = '.',
 
         # Option to only download and not install
         [Parameter()]
@@ -55,60 +60,84 @@ function Install-WinGet {
         $KeepDownload
     )
 
-    begin {
-        # Send non-identifying usage statistics to PostHog.
-        Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
+    Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
 
-        if ($IsLinux -or $IsMacOS) {
-            throw 'Install-WinGet is only supported on Windows.'
-        }
-
-        $StartTime = Get-Date
-
-        if ($PSBoundParameters.ContainsKey('DownloadPath')) {
-            $Path = $DownloadPath
-        } else {
-            $Path = $PWD
-        }
-
-        $DesktopAppInstallerPackage = Join-Path -Path $Path -ChildPath 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle'
-        $VCLibsPackage = Join-Path -Path $Path -ChildPath 'Microsoft.VCLibs.x64.14.00.Desktop.appx'
-        $XamlPackage = Join-Path -Path $Path -ChildPath 'Microsoft.UI.Xaml.2.8.x64.appx'
+    if ((Get-PSPreworkoutPlatform) -ne 'Windows') {
+        throw 'Install-WinGet is only supported on Windows.'
     }
 
-    process {
-        $progressPreference = 'silentlyContinue'
-        Write-Information 'Downloading WinGet and its dependencies...'
-        Write-Verbose 'Downloading packages...'
-        if ($PSCmdlet.ShouldProcess($Path, 'Download WinGet package dependencies')) {
-            Invoke-WebRequest -Uri https://aka.ms/getwinget -OutFile $DesktopAppInstallerPackage -ErrorAction Stop
-            Invoke-WebRequest -Uri https://aka.ms/Microsoft.VCLibs.x64.14.00.Desktop.appx -OutFile $VCLibsPackage -ErrorAction Stop
-            Invoke-WebRequest -Uri https://github.com/microsoft/microsoft-ui-xaml/releases/download/v2.8.6/Microsoft.UI.Xaml.2.8.x64.appx -OutFile $XamlPackage -ErrorAction Stop
+    $directory = Get-Item -LiteralPath $DownloadPath -Force -ErrorAction Stop
+    if ($directory -isnot [IO.DirectoryInfo]) {
+        throw 'DownloadPath must be an existing file system directory.'
+    }
+    $destination = $directory.FullName
+    if (-not $PSCmdlet.ShouldProcess($destination, 'Download WinGet package dependencies')) {
+        if ($WhatIfPreference -and -not $DownloadOnly) {
+            $null = $PSCmdlet.ShouldProcess('WinGet package dependencies', 'Install AppX packages')
         }
+        return
+    }
 
-        if ($DownloadOnly.IsPresent) {
-            Write-Output "WinGet package dependencies were downloaded in $([math]::Ceiling(((Get-Date) - $StartTime).TotalSeconds)) seconds."
-        } else {
-            Write-Verbose 'Installing packages...'
-            if ($PSCmdlet.ShouldProcess('WinGet package dependencies', 'Install AppX packages')) {
-                Add-AppxPackage $XamlPackage -ErrorAction Stop
-                Add-AppxPackage $VCLibsPackage -ErrorAction Stop
-                Add-AppxPackage $DesktopAppInstallerPackage -ErrorAction Stop
-                Write-Output "WinGet $(winget -v) is installed."
+    # Keep dependencies before the bundle in installation order.
+    $packages = [ordered]@{
+        'Microsoft.UI.Xaml.2.8.x64.appx'                         = 'https://github.com/microsoft/microsoft-ui-xaml/releases/download/v2.8.6/Microsoft.UI.Xaml.2.8.x64.appx'
+        'Microsoft.VCLibs.x64.14.00.Desktop.appx'                = 'https://aka.ms/Microsoft.VCLibs.x64.14.00.Desktop.appx'
+        'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle' = 'https://aka.ms/getwinget'
+    }
+    $retain = $DownloadOnly -or $KeepDownload
+    if ($retain) {
+        foreach ($name in $packages.Keys) {
+            $file = Join-Path $destination $name
+            if (Test-Path -LiteralPath $file -ErrorAction Stop) {
+                throw "Package '$file' already exists. Choose a different download directory."
             }
         }
-
-        if ($KeepDownload.IsPresent -or $DownloadOnly.IsPresent) {
-            Write-Output "The DesktopAppInstaller, VCLibs, and Xaml packages have been downloaded to $Path."
-        } else {
-            Remove-Item -Path $DesktopAppInstallerPackage -ErrorAction SilentlyContinue
-            Remove-Item -Path $VCLibsPackage -ErrorAction SilentlyContinue
-            Remove-Item -Path $XamlPackage -ErrorAction SilentlyContinue
-        }
     }
 
-    end {
-        Write-Verbose "WinGet $(winget -v) installed in $([math]::Ceiling(((Get-Date) - $StartTime).TotalSeconds)) seconds."
-        Remove-Variable StartTime, DesktopAppInstallerPackage, VCLibsPackage, XamlPackage -ErrorAction SilentlyContinue
+    # Isolate partial downloads from existing packages, including on a failed install.
+    $staging = Join-Path $destination ([IO.Path]::GetRandomFileName())
+    $temporaryFiles = [System.Collections.Generic.List[string]]::new()
+    $null = New-Item -Path $staging -ItemType Directory -Confirm:$false -ErrorAction Stop
+    try {
+        $ProgressPreference = 'SilentlyContinue'
+        foreach ($name in $packages.Keys) {
+            $file = Join-Path $staging $name
+            $temporaryFiles.Add($file)
+            Invoke-WebRequest -Uri $packages[$name] -OutFile $file -UseBasicParsing -ErrorAction Stop
+        }
+
+        $source = $staging
+        if ($retain) {
+            foreach ($name in $packages.Keys) {
+                # Move refuses to overwrite even if a file appeared during the download.
+                $file = Join-Path $staging $name
+                [IO.File]::Move($file, (Join-Path $destination $name))
+                $null = $temporaryFiles.Remove($file)
+            }
+            $source = $destination
+            Write-Output "WinGet packages were downloaded to $destination."
+        }
+        if ($DownloadOnly -or -not $PSCmdlet.ShouldProcess('WinGet package dependencies', 'Install AppX packages')) {
+            return
+        }
+
+        foreach ($name in $packages.Keys) {
+            Add-AppxPackage -Path (Join-Path $source $name) -Confirm:$false -ErrorAction Stop
+        }
+        Write-Output 'Add-AppxPackage completed for all three WinGet packages.'
+    } finally {
+        # A partial download can leave a file. Never recursively delete unrelated entries.
+        foreach ($file in $temporaryFiles) {
+            try {
+                [IO.File]::Delete($file)
+            } catch {
+                Write-Warning "Could not clean up '$file'. $_" -WarningAction Continue
+            }
+        }
+        try {
+            [IO.Directory]::Delete($staging)
+        } catch {
+            Write-Warning "Could not remove temporary directory '$staging'. $_" -WarningAction Continue
+        }
     }
 }

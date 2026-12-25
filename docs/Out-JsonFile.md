@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: https://day3bits.com/PSPreworkout/Out-JsonFile
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/25/2026
 PlatyPS schema version: 2024-05-01
 title: Out-JsonFile
 ---
@@ -42,6 +42,7 @@ Pipeline input and ambiguous expressions use `Object.json` in the current FileSy
 ### EXAMPLE 1
 
 ```powershell
+$TestObject = [pscustomobject]@{ Name = 'Desk'; Stock = 3 }
 Out-JsonFile -Object $TestObject -FilePath (Join-Path $HOME 'TestObject.json')
 ```
 
@@ -58,6 +59,7 @@ Writes the JSON array [1, 2, 3] to a file named report[1].json.
 ### EXAMPLE 3
 
 ```powershell
+$TestObject = @{ Order = @{ Item = @{ Name = 'Desk'; Stock = 3 } } }
 Out-JsonFile -Object $TestObject -Depth 4
 ```
 

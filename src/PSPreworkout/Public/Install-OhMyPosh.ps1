@@ -4,7 +4,8 @@ function Install-OhMyPosh {
     Install Oh My Posh and display instructions for adding it to your profile.
 
     .DESCRIPTION
-    An over-engineered script to install Oh My Posh. This script exists as an exercise and is not intended for production use.
+    The default method downloads and runs the installer from https://ohmyposh.dev/install.ps1.
+    You can also use Chocolatey, Scoop or WinGet. This experimental command leaves your profile unchanged.
 
     .PARAMETER Method
     Specify which tool to install Oh My Posh with.
@@ -15,27 +16,22 @@ function Install-OhMyPosh {
     - winget
 
     .PARAMETER WingetSource
-    Specify which source to install from.
-
-        - winget  - Install from winget (default).
-        - msstore - Install from the Microsoft Store.
+    Use winget (the default) or msstore (Microsoft Store) with -Method winget.
 
     .PARAMETER InstallNerdFont
-    Use this switch if you want to install a nerd font for full glyph capabilities in your prompt.
+    Install a Nerd Font for prompt glyphs. Select it in your terminal settings afterward.
 
     .PARAMETER Font
-    Choose a nerd font to install.
+    Use with -InstallNerdFont to install a font for the current user.
 
-    - Default - Installs "Meslo" as the default nerd font.
-    - Select  - Lets you choose a nerd font from the list.
+    - Default or Meslo installs Meslo.
+    - 'Select One' invokes the font installer without specifying a font name.
 
     .EXAMPLE
     Install-OhMyPosh
 
     .NOTES
-    Author: Sam Erde
-    Version: 0.1.0
-    Modified: 2024-10-23
+    After installation, follow the displayed instructions to choose a theme and update your PowerShell profile.
 #>
     [CmdletBinding(SupportsShouldProcess, HelpUri = 'https://day3bits.com/PSPreworkout/Install-OhMyPosh')]
     param (

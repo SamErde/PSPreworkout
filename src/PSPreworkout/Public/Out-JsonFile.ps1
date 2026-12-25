@@ -12,6 +12,7 @@ function Out-JsonFile {
     Pipeline input and ambiguous expressions use Object.json in the current FileSystem location.
 
     .EXAMPLE
+    $TestObject = [pscustomobject]@{ Name = 'Desk'; Stock = 3 }
     Out-JsonFile -Object $TestObject -FilePath (Join-Path $HOME 'TestObject.json')
 
     Writes $TestObject as JSON to "$HOME/TestObject.json".
@@ -22,6 +23,7 @@ function Out-JsonFile {
     Writes the JSON array [1, 2, 3] to a file named report[1].json.
 
     .EXAMPLE
+    $TestObject = @{ Order = @{ Item = @{ Name = 'Desk'; Stock = 3 } } }
     Out-JsonFile -Object $TestObject -Depth 4
 
     Writes $TestObject as JSON to TestObject.json in the current FileSystem location.

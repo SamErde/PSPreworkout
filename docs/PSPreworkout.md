@@ -8,11 +8,11 @@ Locale: en-US
 
 # PSPreworkout Module
 ## Description
-A special mix of tools to help jump start your PowerShell session!
+Browse commands by name or read the [3.0 upgrade guide](upgrade-to-3.md).
 
 ## PSPreworkout Cmdlets
 ### [Edit-PSReadLineHistoryFile](Edit-PSReadLineHistoryFile.md)
-Edit the PSReadLine History File
+Edit the PSReadLine history file.
 
 ### [Edit-WinGetSettingsFile](Edit-WinGetSettingsFile.md)
 Edit the WinGet settings file.
@@ -30,7 +30,7 @@ Get the object type of each value in a hashtable.
 Get loaded assemblies that have a file location, sorted by full name.
 
 ### [Get-ModulesWithUpdate](Get-ModulesWithUpdate.md)
-Get a list of installed PowerShell modules that have updates available in their source repository.
+Find newer versions of installed PowerShell modules in their original repositories.
 
 ### [Get-PowerShellPortable](Get-PowerShellPortable.md)
 Download a portable version of PowerShell to run anywhere on demand.
@@ -42,19 +42,19 @@ List PowerShell profile scripts across hosts and editions.
 Get available type accelerators.
 
 ### [Initialize-PSEnvironmentConfiguration](Initialize-PSEnvironmentConfiguration.md)
-Initialize configuration your PowerShell environment and git.
+Configure Git, install tools and customize your PowerShell session.
 
 ### [Install-CommandNotFoundUtility](Install-CommandNotFoundUtility.md)
 Set up WinGet suggestions for commands that PowerShell cannot find.
 
 ### [Install-OhMyPosh](Install-OhMyPosh.md)
-Install Oh My Posh and add it to your profile.
+Install Oh My Posh and display instructions for adding it to your profile.
 
 ### [Install-PowerShellISE](Install-PowerShellISE.md)
-Install the Windows PowerShell ISE
+Install the Windows PowerShell ISE.
 
 ### [Install-WinGet](Install-WinGet.md)
-Install Winget (beta)
+Download WinGet and its x64 dependencies on Windows and optionally install them.
 
 ### [New-ScriptFromTemplate](New-ScriptFromTemplate.md)
 Create a new advanced function from a template.
@@ -81,6 +81,6 @@ Show an object without its empty properties.
 Check if you are running an elevated shell with administrator or root privileges.
 
 ### [Update-AllTheThings](Update-AllTheThings.md)
-Update all the things!
+Update selected PowerShell resources, packages and command-line tools.
 
 

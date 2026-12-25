@@ -170,9 +170,8 @@ Set-DefaultTerminal
     }
 }
 
-Describe 'Environment setup terminal selection' {
+Describe 'Environment setup' {
     BeforeAll {
-        # Setup configures the session and installs Pester even with both skip switches.
         # Local stubs also bypass PowerShellGet's dynamic parameter discovery.
         foreach ($command in 'git', 'Set-PSRepository', 'Install-Module', 'Install-PSUnixTabCompletion', 'Set-PSReadLineOption') {
             Set-Item -Path "Function:local:$command" -Value {}
@@ -192,6 +191,44 @@ Describe 'Environment setup terminal selection' {
             Set-Variable -Name __DefaultHistoryHandler -Scope Global -Value $previousHandler
         } else {
             Remove-Variable -Name __DefaultHistoryHandler -Scope Global -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'handles module setup with SkipModules=<Skip> and a custom list=<Custom>' -ForEach @(
+        @{ Skip = $true; Custom = $false }
+        @{ Skip = $true; Custom = $true }
+        @{ Skip = $false; Custom = $true }
+        @{ Skip = $false; Custom = $false }
+    ) {
+        $actions = [System.Collections.Generic.List[string]]::new()
+        $options = $setup.Clone()
+        $options.SkipModules = $Skip
+        if ($Custom) { $options.Modules = @('ExampleModule') }
+        Mock Get-PSPreworkoutPlatform { 'Linux' }
+
+        # Scope stubs to setup so module management in Pester remains available.
+        & {
+            Set-Item -Path Function:local:git -Value { $actions.Add('git') }
+            Set-Item -Path Function:local:Set-PSRepository -Value { $actions.Add('trust') }
+            Set-Item -Path Function:local:Install-Module -Value { param($Name) $actions.Add("install $Name") }
+            Set-Item -Path Function:local:Import-Module -Value { param($Name) $actions.Add("import $Name") }
+            Set-Item -Path Function:local:Remove-Module -Value { param($Name) $actions.Add("remove $Name") }
+            Set-Item -Path Function:local:Install-PSUnixTabCompletion -Value { $actions.Add('completion') }
+            Initialize-PSEnvironmentConfiguration @options
+        }
+
+        if ($Skip) {
+            $actions | Should -Be @('git', 'git')
+        } else {
+            $expected = if ($Custom) { 'ExampleModule' } else { 'CompletionPredictor' }
+            $actions | Should -Contain 'trust'
+            $actions | Should -Contain "install $expected"
+            $actions | Should -Contain "import $expected"
+            $actions | Should -Contain 'install Pester'
+            if ($IsLinux -or $IsMacOS) {
+                $actions | Should -Contain 'install Microsoft.PowerShell.UnixTabCompletion'
+                $actions | Should -Contain 'completion'
+            }
         }
     }
 

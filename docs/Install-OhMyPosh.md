@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: https://day3bits.com/PSPreworkout/Install-OhMyPosh
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/25/2026
 PlatyPS schema version: 2024-05-01
 title: Install-OhMyPosh
 ---
@@ -30,8 +30,8 @@ This cmdlet has no aliases.
 
 ## DESCRIPTION
 
-An over-engineered script to install Oh My Posh.
-This script exists as an exercise and is not intended for production use.
+The default method downloads and runs the installer from `https://ohmyposh.dev/install.ps1`.
+You can also use Chocolatey, Scoop or WinGet. This experimental command leaves your profile unchanged.
 
 ## EXAMPLES
 
@@ -45,10 +45,10 @@ Install-OhMyPosh
 
 ### -Font
 
-Choose a nerd font to install.
+Use with -InstallNerdFont to install a font for the current user.
 
-- Default - Installs "Meslo" as the default nerd font.
-- Select  - Lets you choose a nerd font from the list.
+- Default or Meslo installs Meslo.
+- 'Select One' invokes the font installer without specifying a font name.
 
 ```yaml
 Type: System.String
@@ -63,13 +63,16 @@ ParameterSets:
   ValueFromPipelineByPropertyName: false
   ValueFromRemainingArguments: false
 DontShow: false
-AcceptedValues: []
+AcceptedValues:
+- Default
+- Select One
+- Meslo
 HelpMessage: ''
 ```
 
 ### -InstallNerdFont
 
-Use this switch if you want to install a nerd font for full glyph capabilities in your prompt.
+Install a Nerd Font for prompt glyphs. Select it in your terminal settings afterward.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -110,16 +113,17 @@ ParameterSets:
   ValueFromPipelineByPropertyName: false
   ValueFromRemainingArguments: false
 DontShow: false
-AcceptedValues: []
+AcceptedValues:
+- chocolatey
+- direct
+- scoop
+- winget
 HelpMessage: ''
 ```
 
 ### -WingetSource
 
-Specify which source to install from.
-
-    - winget  - Install from winget (default).
-    - msstore - Install from the Microsoft Store.
+Use winget (the default) or msstore (Microsoft Store) with -Method winget.
 
 ```yaml
 Type: System.String
@@ -134,7 +138,9 @@ ParameterSets:
   ValueFromPipelineByPropertyName: false
   ValueFromRemainingArguments: false
 DontShow: false
-AcceptedValues: []
+AcceptedValues:
+- winget
+- msstore
 HelpMessage: ''
 ```
 
@@ -147,12 +153,14 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
+None.
+
 ## OUTPUTS
+
+Output depends on the installer. Profile instructions use the information stream.
 
 ## NOTES
 
-Author: Sam Erde
-Version: 0.1.0
-Modified: 2024-10-23
+After installation, follow the displayed instructions to choose a theme and update your PowerShell profile.
 
 ## RELATED LINKS
