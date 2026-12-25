@@ -112,8 +112,8 @@ function Get-EnvironmentVariable {
                     Name        = $entry.Key
                     Value       = $entry.Value
                     Target      = $thisTarget
-                    PID         = if ($isProcess) { $PID }
-                    ProcessName = if ($isProcess) { $processName }
+                    PID         = if ($isProcess) { $PID } else { $null }
+                    ProcessName = if ($isProcess) { $processName } else { $null }
                 }
             }
         }
