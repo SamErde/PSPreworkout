@@ -154,9 +154,9 @@ function Get-PSProfile {
             IsCurrentHost       = $location.IsCurrentHost
             IsSymbolicLink      = $isLink
             IsBrokenLink        = $broken
-            LinkTarget          = if ($isLink) { [string]$file.Target }
-            DirectoryLinkType   = if ($linkedDirectory) { $parent.LinkType }
-            DirectoryLinkTarget = if ($linkedDirectory) { [string]$parent.Target }
+            LinkTarget          = if ($isLink) { [string]$file.Target } else { $null }
+            DirectoryLinkType   = if ($linkedDirectory) { $parent.LinkType } else { $null }
+            DirectoryLinkTarget = if ($linkedDirectory) { [string]$parent.Target } else { $null }
             File                = $file
         }
     }

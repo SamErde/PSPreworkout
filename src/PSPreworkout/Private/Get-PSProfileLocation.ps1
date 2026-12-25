@@ -39,7 +39,7 @@ function Get-PSProfileLocation {
                 HostName         = $hostName
                 Scope            = $scope
                 Path             = $path
-                InstallationPath = if ($scope -eq 'AllUsers') { [IO.Path]::GetDirectoryName($path) }
+                InstallationPath = if ($scope -eq 'AllUsers') { [IO.Path]::GetDirectoryName($path) } else { $null }
                 IsCurrentHost    = $true
                 Installed        = $true
             }
@@ -100,7 +100,7 @@ function Get-PSProfileLocation {
                     HostName         = $hostName
                     Scope            = $scope
                     Path             = $path
-                    InstallationPath = if ($scope -eq 'AllUsers') { $directory }
+                    InstallationPath = if ($scope -eq 'AllUsers') { $directory } else { $null }
                     IsCurrentHost    = $false
                     Installed        = $root.Installed
                 }
