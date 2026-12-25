@@ -122,10 +122,14 @@ The required build checks the menu on the PR merge candidate.
 
 ## Contributing via pull requests
 
-Open a PR against `main`. Its title becomes the squash commit. Use a Conventional Commit title
-such as `fix(cmdlet): handle missing repositories` or `feat: ✨ add an updater`. Place a breaking
-marker immediately before the colon, as in `feat!:`. Describe the migration in the PR.
-Use `fix` for user-facing security fixes and `ci` for workflow changes.
+Open a PR against `main`. Its title becomes the squash commit and supplies the subject for generated
+release notes. Use a Conventional Commit title in the form `type(scope): describe the change`.
+Use the exact PowerShell function or script name as the scope when one command is the focus, such as
+`fix(Get-ModulesWithUpdate): handle missing repositories`. When several commands share a change, use
+a specific feature scope and name the affected commands in the subject. For changes outside PowerShell
+commands, use the affected component as the scope, such as `ci(release): validate the module archive`.
+Place a breaking marker immediately before the colon, as in `feat(Update-AllTheThings)!: require explicit update consent`.
+Describe the migration in the PR. Use `fix` for user-facing security fixes and `ci` for workflow changes.
 
 Run `pwsh -File .github/release/Sync-Versions.ps1` after editing shared script sources.
 Use `-WhatIf` to preview the update. Restore any deleted generated files first.
