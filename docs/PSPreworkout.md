@@ -21,7 +21,7 @@ Edit the WinGet settings file.
 Get a filtered and de-duplicated list of commands from your history.
 
 ### [Get-EnvironmentVariable](Get-EnvironmentVariable.md)
-Retrieves the value of an environment variable.
+Gets environment variables by name, pattern or target.
 
 ### [Get-HashtableValueType](Get-HashtableValueType.md)
 Get the object type of each value in a hashtable.
@@ -69,7 +69,7 @@ Set the default and per-application fonts for Windows Console Host.
 Set Windows Terminal as the current user's default terminal.
 
 ### [Set-EnvironmentVariable](Set-EnvironmentVariable.md)
-Set environment variables.
+Sets an environment variable in one target.
 
 ### [Show-LoadedAssembly](Show-LoadedAssembly.md)
 Show loaded PowerShell assemblies that have a file location.

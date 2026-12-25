@@ -18,35 +18,82 @@ BeforeAll {
         $EventName, $ParameterNamesOnly | Out-Null
     }
 
+    . (Join-Path -Path $PublicPath -ChildPath 'Get-EnvironmentVariable.ps1')
     . (Join-Path -Path $PublicPath -ChildPath 'Set-EnvironmentVariable.ps1')
 }
 
 Describe 'Set-EnvironmentVariable' {
     BeforeEach {
-        [System.Environment]::SetEnvironmentVariable('PSPREWORKOUT_TEST_SET', $null, 'Process')
+        $name = "PSPreworkout_$([guid]::NewGuid().ToString('N'))"
     }
 
     AfterEach {
-        [System.Environment]::SetEnvironmentVariable('PSPREWORKOUT_TEST_SET', $null, 'Process')
+        [Environment]::SetEnvironmentVariable($name, [NullString]::Value, 'Process')
     }
 
     It 'Supports ShouldProcess common parameters' {
-        $Function = Get-Command Set-EnvironmentVariable
-
-        $Function.Parameters.Keys | Should -Contain 'WhatIf'
-        $Function.Parameters.Keys | Should -Contain 'Confirm'
+        $functionInfo = Get-Command Set-EnvironmentVariable
+        $functionInfo.Parameters.Keys | Should -Contain 'WhatIf'
+        $functionInfo.Parameters.Keys | Should -Contain 'Confirm'
     }
 
-    It 'Sets an environment variable value when confirmed' {
-        Set-EnvironmentVariable -Name 'PSPREWORKOUT_TEST_SET' -Value 'PesterValue' -Target Process
+    It 'sets a process value that Get can read and returns no output' {
+        Set-EnvironmentVariable -Name $name -Value 'Coffee=hot' -Target Process -Confirm:$false | Should -BeNullOrEmpty
 
-        [System.Environment]::GetEnvironmentVariable('PSPREWORKOUT_TEST_SET', 'Process') | Should -Be 'PesterValue'
+        [Environment]::GetEnvironmentVariable($name, 'Process') | Should -BeExactly 'Coffee=hot'
+        (Get-EnvironmentVariable -Name $name -Target Process).Value | Should -BeExactly 'Coffee=hot'
     }
 
-    It 'Does not set an environment variable value with WhatIf' {
-        Set-EnvironmentVariable -Name 'PSPREWORKOUT_TEST_SET' -Value 'PesterValue' -Target Process -WhatIf
+    It 'preserves an existing value with WhatIf' {
+        [Environment]::SetEnvironmentVariable($name, 'original', 'Process')
+        Set-EnvironmentVariable $name 'replacement' Process -WhatIf
 
-        [System.Environment]::GetEnvironmentVariable('PSPREWORKOUT_TEST_SET', 'Process') | Should -BeNullOrEmpty
+        [Environment]::GetEnvironmentVariable($name, 'Process') | Should -BeExactly 'original'
+    }
+
+    It 'does not write for an empty pipeline or rejected input' {
+        [Environment]::SetEnvironmentVariable($name, 'original', 'Process')
+        @() | Set-EnvironmentVariable $name 'empty' Process
+        [Environment]::GetEnvironmentVariable($name, 'Process') | Should -BeExactly 'original'
+
+        $records = @(1, 2 | Set-EnvironmentVariable $name 'unbound' Process -ErrorAction Continue 2>&1)
+        $records.Count | Should -Be 2
+        foreach ($record in $records) {
+            $record.FullyQualifiedErrorId | Should -Match '^InputObjectNotBound'
+        }
+        [Environment]::GetEnvironmentVariable($name, 'Process') | Should -BeExactly 'original'
+    }
+
+    It 'rejects an undefined enum before confirmation' {
+        $invalid = [EnvironmentVariableTarget]::User -bor [EnvironmentVariableTarget]::Machine
+        { Set-EnvironmentVariable $name 'test' $invalid -WhatIf } |
+            Should -Throw -ExceptionType ([System.Management.Automation.ParameterBindingException])
+    }
+
+    It 'rejects an invalid name before it can overwrite another variable' {
+        [Environment]::SetEnvironmentVariable($name, 'original', 'Process')
+        { Set-EnvironmentVariable "$name`0suffix" 'replacement' Process -WhatIf } | Should -Throw '*name*NUL*'
+        { Set-EnvironmentVariable "$name`0suffix" 'replacement' Process } | Should -Throw '*name*NUL*'
+        { Set-EnvironmentVariable "$name=bad" 'replacement' Process -WhatIf } | Should -Throw '*name*=*'
+        [Environment]::GetEnvironmentVariable($name, 'Process') | Should -BeExactly 'original'
+    }
+
+    It 'rejects a NUL in a value without disclosing it or writing a prefix' {
+        $value = "privatePrefix`0privateSuffix"
+        { Set-EnvironmentVariable $name $value Process -WhatIf } | Should -Throw '*value*NUL*'
+        $failure = { Set-EnvironmentVariable $name $value Process } | Should -Throw '*value*NUL*' -PassThru
+        $failure.Exception.Message | Should -Not -Match 'privatePrefix|privateSuffix'
+        [Environment]::GetEnvironmentVariable($name, 'Process') | Should -BeNullOrEmpty
+    }
+
+    It 'validates <_> before confirmation' -ForEach @('User', 'Machine') {
+        $target = $_
+        if ($PSVersionTable.PSEdition -eq 'Desktop' -or $IsWindows) {
+            { Set-EnvironmentVariable $name 'test' $target -WhatIf } | Should -Not -Throw
+        } else {
+            { Set-EnvironmentVariable $name 'test' $target -WhatIf } | Should -Throw "*$target*Windows*"
+            { Set-EnvironmentVariable $name 'test' $target } | Should -Throw "*$target*Windows*"
+        }
+        [Environment]::GetEnvironmentVariable($name, 'Process') | Should -BeNullOrEmpty
     }
 }
-

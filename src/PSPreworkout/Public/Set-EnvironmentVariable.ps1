@@ -1,23 +1,36 @@
 function Set-EnvironmentVariable {
     <#
     .SYNOPSIS
-    Set environment variables.
+    Sets an environment variable in one target.
 
     .DESCRIPTION
-    Set environment variables in any OS using .NET types.
+    Creates or replaces a variable in the current process or, on Windows, in persistent
+    user or machine settings. Persistent changes do not update the current process.
 
     .PARAMETER Name
-    The name of the environment variable to set.
+    The literal variable name. Names cannot contain an equals sign or a NUL character.
+    Names are case-sensitive on Linux and macOS and case-insensitive on Windows.
 
     .PARAMETER Value
-    The value to assign to the environment variable.
+    The nonempty value to store. It cannot contain a NUL character.
 
     .PARAMETER Target
-    The environment variable scope to update: Process, User, or Machine.
+    Process changes the current process on any platform. User and Machine require Windows.
+    Machine changes normally require an elevated shell. Unsupported targets raise an error
+    before confirmation, including when using WhatIf.
 
     .EXAMPLE
-    Set-EnvironmentVariable -Name 'FavoriteDrink' -Value 'Coffee' -Target 'User'
+    Set-EnvironmentVariable -Name 'FavoriteDrink' -Value 'Coffee' -Target Process
 
+    Set FavoriteDrink for this process and any child processes it starts afterward.
+
+    .EXAMPLE
+    Set-EnvironmentVariable -Name 'FavoriteDrink' -Value 'Coffee' -Target User -WhatIf
+
+    Preview a persistent change for the current user on Windows without writing the value.
+
+    .OUTPUTS
+    None
     #>
     [Alias('sev')]
     [CmdletBinding(SupportsShouldProcess, HelpUri = 'https://day3bits.com/PSPreworkout/Set-EnvironmentVariable')]
@@ -33,12 +46,22 @@ function Set-EnvironmentVariable {
 
         # The target of the environment variable to set.
         [Parameter(Mandatory, Position = 2)]
+        [ValidateScript({ [Enum]::IsDefined([EnvironmentVariableTarget], $_) })]
         [System.EnvironmentVariableTarget]
         $Target
     )
 
     begin {
-        # Send non-identifying usage statistics to PostHog.
+        if ($Target -ne 'Process' -and [Environment]::OSVersion.Platform -ne 'Win32NT') {
+            throw [PlatformNotSupportedException]::new("The $Target target requires Windows. Use Process on this platform.")
+        }
+        if ($Name.Contains('=') -or $Name.IndexOf([char]0) -ge 0) {
+            throw 'The environment variable name cannot contain = or a NUL character.'
+        }
+        if ($Value.IndexOf([char]0) -ge 0) {
+            throw 'The environment variable value cannot contain a NUL character.'
+        }
+
         Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
     }
 

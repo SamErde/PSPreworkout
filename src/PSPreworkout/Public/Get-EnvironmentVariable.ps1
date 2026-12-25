@@ -1,138 +1,121 @@
 function Get-EnvironmentVariable {
     <#
     .SYNOPSIS
-    Retrieves the value of an environment variable.
+    Gets environment variables by name, pattern or target.
 
     .DESCRIPTION
-    The Get-EnvironmentVariable function retrieves the value of the specified environment variable or displays all
-    environment variables. It is capable of finding variables by an exact name match or by using a regex pattern match.
-    It can retrieve environment variables from the process, machine, and user targets. If no parameters are specified,
-    all environment variables are returned from all targets.
+    Returns one record per matching environment variable in each selected target.
+    With no arguments, returns all variables from all available targets.
 
     .PARAMETER Name
-    The name of the environment variable to retrieve.
+    The literal variable name. Matching is case-sensitive on Linux and macOS and
+    case-insensitive on Windows. A different spelling on Linux or macOS returns no match.
 
     .PARAMETER Pattern
-    A regex pattern to find matching environment variable names.
+    A regular expression for variable names. Matching is case-insensitive by default.
+    An invalid pattern stops the command even when a target has no variables.
 
     .PARAMETER Target
-    The target (Process, Machine, User) to pull environment variables from. Multiple targets may be specified.
+    Each selected target is read once. Process is available on every platform.
+    User and Machine read persistent settings on Windows and return no records elsewhere.
 
     .PARAMETER All
-    Optionally get all environment variables from all targets or all environment variables from one specified target.
-    Process ID and process name will be included for process environment variables.
+    Explicitly requests the default listing. Name, Pattern and Target filters still apply.
 
     .EXAMPLE
-    Get-EnvironmentVariable -Name 'UserName' -Target 'User'
+    Get-EnvironmentVariable -Name 'PATH' -Target Process
 
-    Retrieves the value of the "UserName" environment variable from the user target.
+    Get PATH from the current process, including its process ID and name.
 
     .EXAMPLE
-    Get-EnvironmentVariable -Name 'Path' -Target 'Machine'
+    Get-EnvironmentVariable -Target User, Machine
 
-    Retrieves the value of the PATH environment variable from the machine target.
+    List persistent user and machine variables on Windows.
 
     .EXAMPLE
     Get-EnvironmentVariable -Pattern '^u'
 
-    Get environment variables with names that begin with the letter "u" in any target.
+    Find names beginning with U or u across all available targets.
+
+    .EXAMPLE
+    Get-EnvironmentVariable -Pattern ('\A' + [regex]::Escape('Path') + '\z')
+
+    Match every spelling of Path, including PATH, on any platform. Use this form for
+    case-insensitive literal searches when migrating from earlier versions on Linux or macOS.
+
+    .OUTPUTS
+    PSPreworkout.EnvironmentVariable
 
     .NOTES
-    Author: Sam Erde
-    Version: 1.0.0
-    Modified: 2025/03/05
+    Targets are independent. The same name can have different values in different targets.
+    Only Process records include a PID and ProcessName. Values can contain sensitive data.
 
-    About Environment Variables:
-
-    Variable names are case-sensitive on Linux and macOS, but not on Windows. PowerShell is case-insensitive by default
-    and compensates for case-sensitivity on Linux and macOS. To make PowerShell case-sensitive, use the -CaseSensitive
-    parameter when starting PowerShell.
-
-    Why is 'Target' used by .NET instead of the familiar 'Scope' parameter name? @IISResetMe (Mathias R. Jessen) explains:
-    "Scope" would imply some sort of integrated hierarchy of env variables - that's not really the case.
-    Target=Process translates to kernel32!GetEnvironmentVariable (which then in turn reads the PEB from
-    the calling process), whereas Target={User,Machine} causes a registry lookup against environment
-    data in either HKCU or HKLM.
-
-    The relevant sources for the User and Machine targets are in the registry at:
-    - HKEY_CURRENT_USER\Environment
-    - HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment
-
-    See more at <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables>.
-
+    See about_Environment_Variables for more information.
     #>
     [Alias('gev')]
     [CmdletBinding(DefaultParameterSetName = 'LookupByName', HelpUri = 'https://day3bits.com/PSPreworkout/Get-EnvironmentVariable')]
-    [OutputType('System.Object[]')]
+    [OutputType('PSPreworkout.EnvironmentVariable')]
     param (
-        # The name of the environment variable to retrieve. If no name or pattern is specified, all environment variables are returned.
         [Parameter(Position = 0, ParameterSetName = 'LookupByName')]
         [ValidateNotNullOrEmpty()]
         [string]$Name,
 
-        # A regex pattern to match environment variable names against. If no name or pattern is specified, all environment variables are returned.
         [Parameter(Position = 0, ParameterSetName = 'LookupByRegexPattern')]
         [ValidateNotNullOrEmpty()]
         [string]$Pattern,
 
-        # The target of the environment variable to retrieve: Process, User, or Machine. Default is all.
-        [Parameter(ParameterSetName = 'LookupByName')]
-        [Parameter(ParameterSetName = 'LookupByRegexPattern')]
+        [Parameter()]
+        [ValidateScript({ [Enum]::IsDefined([EnvironmentVariableTarget], $_) })]
         [System.EnvironmentVariableTarget[]]
         $Target = [System.EnvironmentVariableTarget].GetEnumValues(),
 
-        # Switch to show environment variables in all target scopes.
-        [Parameter(ParameterSetName = 'LookupByName')]
-        [Parameter(ParameterSetName = 'LookupByRegexPattern')]
+        [Parameter()]
         [switch]
         $All
     )
 
     begin {
-        # Send non-identifying usage statistics to PostHog.
-        # Write-PSPreworkoutTelemetry -EventName $MyInvocation.MyCommand.Name -ParameterNamesOnly $MyInvocation.BoundParameters.Keys
-
-        # Initialize the collection of environment variables that will be returned to the pipeline at the end.
-        [System.Collections.Generic.List[PSObject]]$EnvironmentVariables = @()
-
-        # Convert the name to an escaped regex pattern if the name parameter is specified.
-        if ($PSBoundParameters.ContainsKey('Name')) {
-            $Pattern = "^$([regex]::Escape($Name))$"
+        $comparison = [StringComparison]::Ordinal
+        if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+            $comparison = [StringComparison]::OrdinalIgnoreCase
         }
 
-        # If no name or pattern is specified, get all environment variables.
-        if ( !($Pattern) -or ($Pattern.Length -eq 0) ) {
-            $Pattern = '.*'
+        $matcher = $null
+        if ($PSBoundParameters.ContainsKey('Pattern')) {
+            try {
+                $matcher = [regex]::new($Pattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+            } catch {
+                $PSCmdlet.ThrowTerminatingError($_)
+            }
         }
 
-        Write-Verbose -Message "Parameters: $($PSBoundParameters.GetEnumerator())`n`n`t   Name: $Name`n`tPattern: $Pattern`n`t Target: $Target`n`t    All: $All" -ErrorAction SilentlyContinue
-    } # end begin block
+        Write-Verbose "Parameters: Name=$Name Pattern=$Pattern Target=$Target All=$All"
+        $processName = $null
+    }
 
     process {
-
-        # Get the environment variables from the specified target(s).
-        foreach ($thisTarget in $Target) {
-
-            $Result = [Environment]::GetEnvironmentVariables($thisTarget).GetEnumerator() | Where-Object { $_.Key -match $pattern }
-            foreach ($PatternResult in $Result) {
-                $ThisEnvironmentVariable = [ordered]@{
-                    PSTypeName  = 'PSPreworkout.EnvironmentVariable'
-                    Name        = $PatternResult.Name
-                    Value       = $PatternResult.Value
-                    Target      = $thisTarget
-                    PID         = if ($thisTarget -eq 'Process') { $PID } else { $null }
-                    ProcessName = if ($thisTarget -eq 'Process') { (Get-Process -Id $PID).Name } else { $null }
+        foreach ($thisTarget in ($Target | Select-Object -Unique)) {
+            $isProcess = $thisTarget -eq 'Process'
+            foreach ($entry in [Environment]::GetEnvironmentVariables($thisTarget).GetEnumerator()) {
+                if ($Name -and -not $Name.Equals($entry.Key, $comparison)) {
+                    continue
                 }
-                $item = New-Object -TypeName PSObject -Property $ThisEnvironmentVariable
-                $EnvironmentVariables.Add($item)
-            } # end foreach PatternResult
+                if ($matcher -and -not $matcher.IsMatch($entry.Key)) {
+                    continue
+                }
 
-        } # end foreach target
-
-    } # end process block
-
-    end {
-        $EnvironmentVariables
-    } # end end block
-
-} # end function
+                if ($isProcess -and $null -eq $processName) {
+                    $processName = (Get-Process -Id $PID).ProcessName
+                }
+                [pscustomobject]@{
+                    PSTypeName  = 'PSPreworkout.EnvironmentVariable'
+                    Name        = $entry.Key
+                    Value       = $entry.Value
+                    Target      = $thisTarget
+                    PID         = if ($isProcess) { $PID } else { $null }
+                    ProcessName = if ($isProcess) { $processName } else { $null }
+                }
+            }
+        }
+    }
+}

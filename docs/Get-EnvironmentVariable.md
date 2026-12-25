@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: https://day3bits.com/PSPreworkout/Get-EnvironmentVariable
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/25/2026
 PlatyPS schema version: 2024-05-01
 title: Get-EnvironmentVariable
 ---
@@ -13,7 +13,7 @@ title: Get-EnvironmentVariable
 
 ## SYNOPSIS
 
-Retrieves the value of an environment variable.
+Gets environment variables by name, pattern or target.
 
 ## SYNTAX
 
@@ -39,30 +39,26 @@ This cmdlet has the following aliases:
 
 ## DESCRIPTION
 
-The Get-EnvironmentVariable function retrieves the value of the specified environment variable or displays all
-environment variables.
-It is capable of finding variables by an exact name match or by using a regex pattern match.
-It can retrieve environment variables from the process, machine, and user targets.
-If no parameters are specified,
-all environment variables are returned from all targets.
+Returns one record per matching environment variable in each selected target.
+With no arguments, returns all variables from all available targets.
 
 ## EXAMPLES
 
 ### EXAMPLE 1
 
 ```powershell
-Get-EnvironmentVariable -Name 'UserName' -Target 'User'
+Get-EnvironmentVariable -Name 'PATH' -Target Process
 ```
 
-Retrieves the value of the "UserName" environment variable from the user target.
+Get PATH from the current process, including its process ID and name.
 
 ### EXAMPLE 2
 
 ```powershell
-Get-EnvironmentVariable -Name 'Path' -Target 'Machine'
+Get-EnvironmentVariable -Target User, Machine
 ```
 
-Retrieves the value of the PATH environment variable from the machine target.
+List persistent user and machine variables on Windows.
 
 ### EXAMPLE 3
 
@@ -70,14 +66,22 @@ Retrieves the value of the PATH environment variable from the machine target.
 Get-EnvironmentVariable -Pattern '^u'
 ```
 
-Get environment variables with names that begin with the letter "u" in any target.
+Find names beginning with U or u across all available targets.
+
+### EXAMPLE 4
+
+```powershell
+Get-EnvironmentVariable -Pattern ('\A' + [regex]::Escape('Path') + '\z')
+```
+
+Match every spelling of Path, including PATH, on any platform. Use this form for
+case-insensitive literal searches when migrating from earlier versions on Linux or macOS.
 
 ## PARAMETERS
 
 ### -All
 
-Optionally get all environment variables from all targets or all environment variables from one specified target.
-Process ID and process name will be included for process environment variables.
+Explicitly requests the default listing. Name, Pattern and Target filters still apply.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -104,7 +108,8 @@ HelpMessage: ''
 
 ### -Name
 
-The name of the environment variable to retrieve.
+The literal variable name. Matching is case-sensitive on Linux and macOS and
+case-insensitive on Windows. A different spelling on Linux or macOS returns no match.
 
 ```yaml
 Type: System.String
@@ -125,7 +130,8 @@ HelpMessage: ''
 
 ### -Pattern
 
-A regex pattern to find matching environment variable names.
+A regular expression for variable names. Matching is case-insensitive by default.
+An invalid pattern stops the command even when a target has no variables.
 
 ```yaml
 Type: System.String
@@ -146,8 +152,8 @@ HelpMessage: ''
 
 ### -Target
 
-The target (Process, Machine, User) to pull environment variables from.
-Multiple targets may be specified.
+Each selected target is read once. Process is available on every platform.
+User and Machine read persistent settings on Windows and return no records elsewhere.
 
 ```yaml
 Type: System.EnvironmentVariableTarget[]
@@ -183,35 +189,19 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## OUTPUTS
 
-### System.Object
+### PSPreworkout.EnvironmentVariable
 
-Each result contains the variable name, value and target scope.
+Each record contains `Name`, `Value`, `Target`, `PID` and `ProcessName`.
+Only Process records have a process ID and name. The other targets return null for both fields.
 
 ## NOTES
 
-Author: Sam Erde
-Version: 1.0.0
-Modified: 2025/03/05
+Targets are independent. The same name can have different values in different targets.
+Values can contain sensitive data. Review the output before sharing it.
 
-About Environment Variables:
-
-Variable names are case-sensitive on Linux and macOS, but not on Windows.
-PowerShell is case-insensitive by default
-and compensates for case-sensitivity on Linux and macOS.
-To make PowerShell case-sensitive, use the -CaseSensitive
-parameter when starting PowerShell.
-
-Why is 'Target' used by .NET instead of the familiar 'Scope' parameter name? @IISResetMe (Mathias R.
-Jessen) explains:
-"Scope" would imply some sort of integrated hierarchy of env variables - that's not really the case.
-Target=Process translates to kernel32!GetEnvironmentVariable (which then in turn reads the PEB from
-the calling process), whereas Target={User,Machine} causes a registry lookup against environment
-data in either HKCU or HKLM.
-
-The relevant sources for the User and Machine targets are in the registry at:
-- HKEY_CURRENT_USER\Environment
-- HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment
-
-See more at <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables>.
+On Windows, User reads `HKEY_CURRENT_USER\Environment` and Machine reads
+`HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`.
 
 ## RELATED LINKS
+
+[About environment variables](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_environment_variables)

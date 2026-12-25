@@ -15,6 +15,10 @@ Windows Terminal profiles have separate font settings.
 The application Windows uses to host console sessions for the current user, such as Windows Terminal.
 The shell running inside it can be PowerShell, Windows PowerShell, or Command Prompt.
 
+**Environment variable target**
+The process, user or machine to which an environment variable belongs.
+The same name can have independent values in different targets.
+
 **PowerShell profile**
 An optional startup script for one user or all users, scoped to a specific PowerShell host or to all hosts.
 
