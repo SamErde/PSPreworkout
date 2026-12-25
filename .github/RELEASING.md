@@ -21,8 +21,9 @@ Keep unrelated version bumps in separate development PRs.
 | Breaking marker such as `feat!:` | Major | Major |
 | Routine `docs:`, `ci:`, `chore:`, `style:`, `build:`, `test:`, `refactor:` | None | None |
 
-Use `fix:` for security corrections. The script uses standard semantic version bumps. The bot synchronizes the module manifest, script help version, script
-metadata and generated script. Fork authors can run
+Use `fix:` for security corrections. The script uses standard semantic version bumps.
+The bot synchronizes the module manifest, script help version, script metadata
+and generated script. Fork authors can run
 `pwsh -File .github/release/Sync-Versions.ps1` locally.
 
 ## Publication
