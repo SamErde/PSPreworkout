@@ -9,10 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [3.0.0](https://github.com/SamErde/PSPreworkout/compare/v2.2.1...v3.0.0) (2026-12-25)
 
-
 ### ⚠ BREAKING CHANGES
 
-* **setup:** honor Initialize-PSEnvironmentConfiguration -SkipModules, correct Install-WinGet previews and protect Update-AllTheThings results ([#393](https://github.com/SamErde/PSPreworkout/issues/393))
+* **Initialize-PSEnvironmentConfiguration:** `-SkipModules` now leaves PSGallery trust unchanged and skips all module provisioning, including Pester and Unix tab completion. Run any needed steps separately. ([#393](https://github.com/SamErde/PSPreworkout/issues/393))
 * **environment-variables:** On Linux and macOS, Get-EnvironmentVariable -Name now requires exact case. Use -Pattern for case-insensitive searches. Set-EnvironmentVariable rejects User and Machine targets outside Windows. Use -Target Process there.
 * **Update-AllTheThings:** Unattended execution and update consent are separate. Windows Server WinGet requires explicit consent when prompts are disabled. Updates leave Gallery trust and global Chocolatey settings unchanged.
 
@@ -22,7 +21,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * **Get-ModulesWithUpdate:** batch Gallery update checks and support both PowerShell package managers ([#377](https://github.com/SamErde/PSPreworkout/issues/377)) ([f05cab2](https://github.com/SamErde/PSPreworkout/commit/f05cab2b6133e745457f989471a371ac2d78f3b7))
 * **Get-PSProfile:** discover PowerShell profiles ([#384](https://github.com/SamErde/PSPreworkout/issues/384)) ([51d6e77](https://github.com/SamErde/PSPreworkout/commit/51d6e7711acc8467c47d8760705913ff5c2332ef))
 * **Update-AllTheThings:** select targets and report interactive and unattended updates ([#361](https://github.com/SamErde/PSPreworkout/issues/361)) ([56454f3](https://github.com/SamErde/PSPreworkout/commit/56454f3250f6a128408f0d9df374470471c289b7)), refs [#351](https://github.com/SamErde/PSPreworkout/issues/351)
-
 
 ### Bug Fixes
 
@@ -37,7 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * **Out-JsonFile:** preserve pipeline records and literal paths ([#371](https://github.com/SamErde/PSPreworkout/issues/371)) ([13eb613](https://github.com/SamErde/PSPreworkout/commit/13eb613b51ff85d3edc59bc6437c5f59de5fb59a))
 * **Set-ConsoleFont:** set classic console font defaults and share per-key confirmation with Initialize-PSEnvironmentConfiguration ([#364](https://github.com/SamErde/PSPreworkout/issues/364)) ([abfa71d](https://github.com/SamErde/PSPreworkout/commit/abfa71d0b5c839ce53117f2e854c289f2e7c1cf5)), refs [#356](https://github.com/SamErde/PSPreworkout/issues/356)
 * **Set-DefaultTerminal:** safely set Windows Terminal and recover failed registry writes in Initialize-PSEnvironmentConfiguration ([#359](https://github.com/SamErde/PSPreworkout/issues/359)) ([c22a054](https://github.com/SamErde/PSPreworkout/commit/c22a05484f3d593302ee95be9b953e87db601671)), refs [#354](https://github.com/SamErde/PSPreworkout/issues/354)
-* **setup:** honor Initialize-PSEnvironmentConfiguration -SkipModules, correct Install-WinGet previews and protect Update-AllTheThings results ([#393](https://github.com/SamErde/PSPreworkout/issues/393)) ([4bad1fa](https://github.com/SamErde/PSPreworkout/commit/4bad1fa9956364207b278988377be4a08109bd1f))
+* **Initialize-PSEnvironmentConfiguration:** skip module provisioning and PSGallery trust with `-SkipModules`, fix `Install-WinGet` previews, and keep optional telemetry failures from interrupting `Update-AllTheThings` ([#393](https://github.com/SamErde/PSPreworkout/issues/393)) ([4bad1fa](https://github.com/SamErde/PSPreworkout/commit/4bad1fa9956364207b278988377be4a08109bd1f))
 * **Show-LoadedAssembly:** preserve assembly identities and return each summary once ([#357](https://github.com/SamErde/PSPreworkout/issues/357)) ([7086849](https://github.com/SamErde/PSPreworkout/commit/708684960b037f9797f3e3edbbd0236b638c8f56)), refs [#353](https://github.com/SamErde/PSPreworkout/issues/353)
 * **Show-WithoutEmptyProperty:** read each property once ([#355](https://github.com/SamErde/PSPreworkout/issues/355)) ([006b45d](https://github.com/SamErde/PSPreworkout/commit/006b45d35478e82f64921190dbe932173534ee35)), refs [#352](https://github.com/SamErde/PSPreworkout/issues/352)
 * **Test-IsElevated:** check effective shell privileges and preserve native exit status in Update-AllTheThings ([#365](https://github.com/SamErde/PSPreworkout/issues/365)) ([1540e84](https://github.com/SamErde/PSPreworkout/commit/1540e84d383f1e21b3fb0ec8d0d348f0524da5b4))
