@@ -2,7 +2,7 @@
 
 Review scheduled updates, environment setup and scripts that use environment variables before upgrading.
 The standalone [Update-AllTheThings script](https://github.com/SamErde/PSPreworkout/tree/main/Scripts)
-has its own version. The updater changes below also apply to script 0.7.0.
+has its own version. The updater changes below also apply to script 1.0.0.
 
 ## Check the command your job will run
 

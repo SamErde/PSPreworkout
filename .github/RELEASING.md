@@ -14,16 +14,16 @@ for the standalone script.
 A shared change must include the regenerated script in that same squash.
 Keep unrelated version bumps in separate development PRs.
 
-| Title prefix | Module | Script before 1.0 |
+| Title prefix | Module | Script |
 | --- | --- | --- |
 | `fix:`, `perf:` | Patch | Patch |
 | `feat:` | Minor | Minor |
-| Breaking marker such as `feat!:` | Major | Minor |
+| Breaking marker such as `feat!:` | Major | Major |
 | Routine `docs:`, `ci:`, `chore:`, `style:`, `build:`, `test:`, `refactor:` | None | None |
 
-Use `fix:` for security corrections. Treat 1.0 for the script as an intentional
-promotion. The bot synchronizes the module manifest, script help version, script
-metadata and generated script. Fork authors can run
+Use `fix:` for security corrections. The script uses standard semantic version bumps.
+The bot synchronizes the module manifest, script help version, script metadata
+and generated script. Fork authors can run
 `pwsh -File .github/release/Sync-Versions.ps1` locally.
 
 ## Publication

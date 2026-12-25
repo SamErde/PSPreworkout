@@ -12,9 +12,7 @@
       "component": "script",
       "include-component-in-tag": true,
       "changelog-path": "CHANGELOG.md",
-      "make-latest": false,
-      "bump-minor-pre-major": true,
-      "bump-patch-for-minor-pre-major": false
+      "make-latest": false
     }
   }
 }
