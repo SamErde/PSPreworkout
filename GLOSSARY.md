@@ -15,6 +15,34 @@ Windows Terminal profiles have separate font settings.
 The application Windows uses to host console sessions for the current user, such as Windows Terminal.
 The shell running inside it can be PowerShell, Windows PowerShell, or Command Prompt.
 
+**PowerShell profile**
+An optional startup script for one user or all users, scoped to a specific PowerShell host or to all hosts.
+
+**Profile location**
+A path where a PowerShell host looks for a **PowerShell profile**. A fully configured system
+can have no file at any of these locations.
+
+**Profile scope**
+The users a **PowerShell profile** applies to, either the current user or all users.
+
+**Profile host**
+The PowerShell environment a **PowerShell profile** applies to, such as the console,
+the VS Code PowerShell extension or Windows PowerShell ISE. An all-hosts profile applies
+across hosts for the same edition and **profile scope**.
+
+**Current host profiles**
+The **profile locations** that apply to the running PowerShell session, including those
+for all hosts. A location can apply even when the session skipped profile loading.
+
+**Broken profile link**
+A symbolic link at a **profile location** whose target no longer exists.
+An access error alone does not establish that a link is broken.
+
+**Windows Terminal profile**
+A launch configuration that specifies which command Windows Terminal starts and how the session
+looks. When the command starts PowerShell, the PowerShell host determines which
+**PowerShell profiles** apply.
+
 **Update target**
 A group of artifacts or a tool selected for an update, such as PowerShell modules or WinGet packages.
 

@@ -3,6 +3,50 @@
 <Configuration>
     <ViewDefinitions>
         <View>
+            <Name>PSProfileTable</Name>
+            <ViewSelectedBy>
+                <TypeName>PSPreworkout.PSProfile</TypeName>
+            </ViewSelectedBy>
+            <GroupBy>
+                <PropertyName>PSEdition</PropertyName>
+            </GroupBy>
+            <TableControl>
+                <TableHeaders>
+                    <TableColumnHeader>
+                        <Width>11</Width>
+                    </TableColumnHeader>
+                    <TableColumnHeader>
+                        <Label>Host</Label>
+                        <Width>10</Width>
+                    </TableColumnHeader>
+                    <TableColumnHeader>
+                        <Width>6</Width>
+                    </TableColumnHeader>
+                    <TableColumnHeader />
+                </TableHeaders>
+                <TableRowEntries>
+                    <TableRowEntry>
+                        <Wrap />
+                        <TableColumnItems>
+                            <TableColumnItem>
+                                <PropertyName>Scope</PropertyName>
+                            </TableColumnItem>
+                            <TableColumnItem>
+                                <PropertyName>HostName</PropertyName>
+                            </TableColumnItem>
+                            <TableColumnItem>
+                                <PropertyName>Exists</PropertyName>
+                            </TableColumnItem>
+                            <TableColumnItem>
+                                <PropertyName>Path</PropertyName>
+                            </TableColumnItem>
+                        </TableColumnItems>
+                    </TableRowEntry>
+                </TableRowEntries>
+            </TableControl>
+        </View>
+
+        <View>
             <Name>EnvironmentVariableTable</Name>
             <ViewSelectedBy>
                 <TypeName>PSPreworkout.EnvironmentVariable</TypeName>

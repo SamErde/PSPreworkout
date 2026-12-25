@@ -118,6 +118,7 @@ nav:
       - Get-HashtableValueType: "Get-HashtableValueType.md"
       - Get-ModulesWithUpdate: "Get-ModulesWithUpdate.md"
       - Get-PowerShellPortable: "Get-PowerShellPortable.md"
+      - Get-PSProfile: "Get-PSProfile.md"
       - Out-JsonFile: "Out-JsonFile.md"
       - Set-EnvironmentVariable: "Set-EnvironmentVariable.md"
       - Show-WithoutEmptyProperty: "Show-WithoutEmptyProperty.md"

@@ -35,6 +35,9 @@ Get a list of installed PowerShell modules that have updates available in their 
 ### [Get-PowerShellPortable](Get-PowerShellPortable.md)
 Download a portable version of PowerShell to run anywhere on demand.
 
+### [Get-PSProfile](Get-PSProfile.md)
+List PowerShell profile scripts across hosts and editions.
+
 ### [Get-TypeAccelerator](Get-TypeAccelerator.md)
 Get available type accelerators.
 
