@@ -400,7 +400,7 @@ standard input. Third-party installers can still display their own UI, so select
 packages and configure a job timeout.
 
 Author: Sam Erde
-Version: 0.6.1
+Version: 1.0.0
 
 ## RELATED LINKS
 
