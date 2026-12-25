@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: https://day3bits.com/PSPreworkout/Initialize-PSEnvironmentConfiguration
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 12/24/2026
+ms.date: 12/25/2026
 PlatyPS schema version: 2024-05-01
 title: Initialize-PSEnvironmentConfiguration
 ---
@@ -13,7 +13,7 @@ title: Initialize-PSEnvironmentConfiguration
 
 ## SYNOPSIS
 
-Initialize configuration your PowerShell environment and git.
+Configure Git, install tools and customize your PowerShell session.
 
 ## SYNTAX
 
@@ -33,8 +33,10 @@ This cmdlet has the following aliases:
 
 ## DESCRIPTION
 
-Install supporting packages, configure git, and set your console font with this function.
-On Windows, set Windows Terminal as the default terminal only if its packaged wt.exe is present.
+Preview the changes with -WhatIf. This command sets your global Git identity, configures
+PSReadLine and console encoding, and installs modules and WinGet packages by default.
+Unless you specify -SkipModules, setup trusts PSGallery and installs Pester with -SkipPublisherCheck.
+On Windows, setup sets Windows Terminal as the default terminal only if its packaged `wt.exe` is present.
 If a write fails, setup attempts to restore the previous terminal preferences.
 
 ## EXAMPLES
@@ -42,16 +44,24 @@ If a write fails, setup attempts to restore the previous terminal preferences.
 ### EXAMPLE 1
 
 ```powershell
-Initialize-PSEnvironmentConfiguration -Name 'Sam Erde' -Email 'sam@example.local' -Font 'FiraCode Nerd Font'
+Initialize-PSEnvironmentConfiguration -Name 'Sam Erde' -Email 'sam@example.local' -Font 'FiraCode Nerd Font' -WhatIf
 ```
 
-Initialize the PowerShell working environment with a custom font, and set my name and email address for Git commits.
+Preview setup, including the global Git identity and Windows Console Host font changes.
+
+### EXAMPLE 2
+
+```powershell
+Initialize-PSEnvironmentConfiguration -Name 'Sam Erde' -Email 'sam@example.local' -SkipModules -SkipPackages -WhatIf
+```
+
+Preview Git and session setup without changing Gallery trust or installing modules or packages.
 
 ## PARAMETERS
 
 ### -Email
 
-Your email to be used for git commits.
+The global Git email address to use for commits.
 
 ```yaml
 Type: System.String
@@ -95,7 +105,7 @@ HelpMessage: ''
 
 ### -Modules
 
-PowerShell modules to install.
+Modules to install for the current user and import. This list replaces the defaults.
 
 ```yaml
 Type: System.String[]
@@ -116,7 +126,7 @@ HelpMessage: ''
 
 ### -Name
 
-Your name to be used for git commits.
+The global Git user name to use for commits.
 
 ```yaml
 Type: System.String
@@ -137,7 +147,8 @@ HelpMessage: ''
 
 ### -Packages
 
-Packages to install with winget.
+WinGet package IDs to install for the current user. This list replaces the defaults.
+Setup requests silent installation and accepts package and source agreements.
 
 ```yaml
 Type: System.String[]
@@ -158,7 +169,10 @@ HelpMessage: ''
 
 ### -SkipModules
 
-Option to skip installation of default modules.
+Skip installation and import of the default or custom module list. Leave PSGallery trust
+unchanged and skip Pester installation. On Linux and macOS, also skip installation and
+configuration of Microsoft.PowerShell.UnixTabCompletion. Git, PSReadLine and terminal
+settings still apply. To skip WinGet packages too, add -SkipPackages.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -179,7 +193,8 @@ HelpMessage: ''
 
 ### -SkipPackages
 
-Option to skip installation of default packages.
+Skip the WinGet package list. Use this on Linux and macOS. On Windows, setup still checks
+for an existing Windows Terminal installation.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -207,21 +222,15 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
+None.
+
 ## OUTPUTS
+
+Output depends on the installers and tools that run.
 
 ## NOTES
 
-Author: Sam Erde
-Version: 0.0.3
-Modified: 2024/11/08
-
-To Do
-    Add status/verbose output of changes being made
-    Create basic starter profile if none exist
-    Create dot-sourced profile
-    Create interactive picker for packages and modules (separate functions)
-    Bootstrap Out-GridView or Out-ConsoleGridView for the interactive picker
-    Do not install already installed packages
-    Do not install ConsoleGuiTools in Windows PowerShell
+Git must already be on PATH to set your identity. Setup runs Git configuration before installing packages.
+Use -Confirm to review individual changes.
 
 ## RELATED LINKS

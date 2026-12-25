@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: https://day3bits.com/PSPreworkout/Update-AllTheThings
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/25/2026
 PlatyPS schema version: 2024-05-01
 title: Update-AllTheThings
 ---
@@ -36,7 +36,7 @@ This cmdlet has the following aliases:
 **Check your installed command before scheduling updates.**
 Run `(Get-Command Update-AllTheThings).Parameters.Keys` in the session that will run the job.
 The safeguards on this page apply to commands with `Only`, `NonInteractive` and `PassThru`.
-Earlier releases, including the published 0.6.1 script, can run WinGet on Windows Server with
+Earlier releases, including script 0.6.1, can run WinGet on Windows Server with
 `-Confirm:$false` and can change Gallery trust or global Chocolatey settings.
 
 Run `Update-AllTheThings -WhatIf` first to see which targets apply.
@@ -404,4 +404,6 @@ Version: 0.6.1
 
 ## RELATED LINKS
 
-- [Update-AllTheThings](https://day3bits.com/PSPreworkout/Update-AllTheThings)
+- [Upgrading to PSPreworkout 3.0](upgrade-to-3.md)
+- [Get-ModulesWithUpdate](Get-ModulesWithUpdate.md)
+- [Standalone script](https://github.com/SamErde/PSPreworkout/tree/main/Scripts)

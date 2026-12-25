@@ -2,9 +2,7 @@ BeforeAll {
     # Protect direct Invoke-Pester runs before importing or invoking module commands.
     $env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'
 
-    $ModulePath = Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent
-    $PrivatePath = Join-Path -Path $ModulePath -ChildPath 'PSPreworkout\Private'
-    . (Join-Path -Path $PrivatePath -ChildPath 'Write-PSPreworkoutTelemetry.ps1')
+    . (Join-Path $PSScriptRoot '../Helpers/Update-AllTheThings.TestHelpers.ps1')
 }
 
 Describe 'Write-PSPreworkoutTelemetry' {
@@ -49,5 +47,38 @@ Describe 'Write-PSPreworkoutTelemetry' {
 
         { Write-PSPreworkoutTelemetry -EventName 'Test-Command' } | Should -Not -Throw
     }
-}
 
+    It 'preserves the unattended preview when <Stage> fails' -ForEach @(
+        @{ Stage = 'Get-TimeZone'; Requests = 0 }
+        @{ Stage = 'ConvertTo-Json'; Requests = 0 }
+        @{ Stage = 'Invoke-RestMethod'; Requests = 1 }
+    ) {
+        Mock $Stage { throw 'telemetry unavailable' }
+        $ErrorActionPreference = 'Stop'
+        $result = @(Update-AllTheThings -Only Help -NonInteractive -WhatIf -PassThru)
+        $result | Should -HaveCount 1
+        $result[0].Target | Should -Be Help
+        $result[0].Status | Should -Be WhatIf
+        Should -Invoke $Stage -Exactly 1
+        Should -Invoke Invoke-RestMethod -Exactly $Requests
+        $ErrorActionPreference | Should -Be Stop
+    }
+
+    It 'does not swallow an actual update failure when metadata is unavailable' {
+        Mock Get-TimeZone { throw 'telemetry unavailable' }
+        Mock Invoke-UnattendedPowerShell { throw 'update failed' }
+        { Update-AllTheThings -Only Help -NonInteractive } | Should -Throw '*update failed*'
+        Should -Invoke Invoke-UnattendedPowerShell -Exactly 1
+        Should -Invoke Invoke-RestMethod -Exactly 0
+    }
+
+    It 'keeps opt-out silent under stopping diagnostic preferences' {
+        $env:PSPREWORKOUT_DISABLE_TELEMETRY = '1'
+        $VerbosePreference = 'Stop'
+        $DebugPreference = 'Stop'
+        Write-PSPreworkoutTelemetry -EventName Example
+        $VerbosePreference | Should -Be Stop
+        $DebugPreference | Should -Be Stop
+        Should -Invoke Invoke-RestMethod -Exactly 0
+    }
+}

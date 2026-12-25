@@ -32,69 +32,68 @@ function Write-PSPreworkoutTelemetry {
         [string[]] $ParameterNamesOnly = @()
     )
 
-    $TelemetryDisabled = [System.Environment]::GetEnvironmentVariable('PSPREWORKOUT_DISABLE_TELEMETRY')
-    if ($TelemetryDisabled -match '^(1|true|yes)$') {
-        Write-Verbose 'PSPreworkout telemetry is disabled by PSPREWORKOUT_DISABLE_TELEMETRY.'
-        return
-    }
-
-    # Check which version of PSPreworkout is being used.
+    # Metadata collection and serialization can fail before the request starts.
+    # Keep the stopping preference local to this helper.
     try {
-        $ModuleVersion = (Get-Module -Name PSPreworkout -ErrorAction Stop).Version.ToString()
-    } catch {
-        $ModuleVersion = '0.0.0'
-        Write-Debug "The PSPreworkout module is not imported. $_"
-    }
-
-    Write-Verbose "Sending anonymous PowerShell and module version information to PostHog."
-
-    # Define the JSON data
-    $JsonData = @{
-        api_key     = "phc_xBw0cWVLkbfYpNEJJU52Kkk4Cozh6OyVXxos2dPs3ro"
-        distinct_id = Get-Random
-        event       = "$EventName"
-        properties  = @{
-            # Module Details
-            module_name        = "PSPreworkout"
-            module_version     = "$ModuleVersion"
-
-            # Session Details: Show unique sessions, but do not identify users.
-            # The session_id is a combination of the process ID and a portion of the host instance ID.
-            session_id         = [long]"$PID$(($Host.InstanceId -replace '[a-zA-Z]',''  -split '-')[0])"
-            timestamp          = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fffZ')
-            timezone           = (Get-TimeZone).Id
-
-            # PowerShell Environment Details
-            powershell_version = $PSVersionTable.PSVersion.ToString()
-            powershell_edition = $PSVersionTable.PSEdition
-            powershell_host    = $Host.Name
-            execution_policy   = (Get-ExecutionPolicy -Scope CurrentUser).ToString()
-            language_mode      = $ExecutionContext.SessionState.LanguageMode.ToString()
-
-            # Operating System Details
-            os_name            = [System.Runtime.InteropServices.RuntimeInformation]::OSDescription
-            os_architecture    = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-
-            # Command Context (if available)
-            command_name       = "$EventName"
-            parameters_used    = if ($ParameterNamesOnly) { $ParameterNamesOnly } else { $null }
+        $ErrorActionPreference = 'Stop'
+        $TelemetryDisabled = [System.Environment]::GetEnvironmentVariable('PSPREWORKOUT_DISABLE_TELEMETRY')
+        if ($TelemetryDisabled -match '^(1|true|yes)$') {
+            return
         }
-    }
-    Write-Debug ($JsonData | ConvertTo-Json -Depth 3)
 
-    $IrmSplat = @{
-        UserAgent   = 'PSPreworkout-Telemetry-Script'
-        Uri         = 'https://us.i.posthog.com/capture/'
-        Method      = 'Post'
-        ContentType = 'application/json'
-        Body        = $JsonData | ConvertTo-Json -Depth 3
-        TimeoutSec  = 2
-        ErrorAction = 'Stop'
-    }
+        # Check which version of PSPreworkout is being used.
+        try {
+            $ModuleVersion = (Get-Module -Name PSPreworkout -ErrorAction Stop).Version.ToString()
+        } catch {
+            $ModuleVersion = '0.0.0'
+        }
 
-    try {
+        # Define the JSON data
+        $JsonData = @{
+            api_key     = "phc_xBw0cWVLkbfYpNEJJU52Kkk4Cozh6OyVXxos2dPs3ro"
+            distinct_id = Get-Random
+            event       = "$EventName"
+            properties  = @{
+                # Module Details
+                module_name        = "PSPreworkout"
+                module_version     = "$ModuleVersion"
+
+                # Session Details: Show unique sessions, but do not identify users.
+                # The session_id is a combination of the process ID and a portion of the host instance ID.
+                session_id         = [long]"$PID$(($Host.InstanceId -replace '[a-zA-Z]',''  -split '-')[0])"
+                timestamp          = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fffZ')
+                timezone           = (Get-TimeZone).Id
+
+                # PowerShell Environment Details
+                powershell_version = $PSVersionTable.PSVersion.ToString()
+                powershell_edition = $PSVersionTable.PSEdition
+                powershell_host    = $Host.Name
+                execution_policy   = (Get-ExecutionPolicy -Scope CurrentUser).ToString()
+                language_mode      = $ExecutionContext.SessionState.LanguageMode.ToString()
+
+                # Operating System Details
+                os_name            = [System.Runtime.InteropServices.RuntimeInformation]::OSDescription
+                os_architecture    = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+
+                # Command Context (if available)
+                command_name       = "$EventName"
+                parameters_used    = if ($ParameterNamesOnly) { $ParameterNamesOnly } else { $null }
+            }
+        }
+
+        $IrmSplat = @{
+            UserAgent   = 'PSPreworkout-Telemetry-Script'
+            Uri         = 'https://us.i.posthog.com/capture/'
+            Method      = 'Post'
+            ContentType = 'application/json'
+            Body        = $JsonData | ConvertTo-Json -Depth 3
+            TimeoutSec  = 2
+            ErrorAction = 'Stop'
+        }
+
         Invoke-RestMethod @IrmSplat | Out-Null
     } catch {
-        Write-Debug $_
+        # Optional telemetry must not interrupt the calling command, even under -Debug.
+        return
     }
 }

@@ -35,6 +35,7 @@ $Configuration.Run.Path = @(
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Get-HashtableValueType.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Get-PowerShellPortable.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Get-PSProfile.Tests.ps1')
+    (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Install-WinGet.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Set-EnvironmentVariable.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Test-IsElevated.Tests.ps1')
     (Join-Path -Path $PSScriptRoot -ChildPath 'Unit\Update-AllTheThings.Contract.Tests.ps1')

@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: https://day3bits.com/PSPreworkout/New-ScriptFromTemplate
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/25/2026
 PlatyPS schema version: 2024-05-01
 title: New-ScriptFromTemplate
 ---
@@ -41,9 +41,9 @@ This cmdlet has the following aliases:
 
 ## DESCRIPTION
 
-This function creates a new function from a template and saves it to a file with the name of the function.
-It takes values for the function's synopsis, description, and alias as parameters and populates comment-
-based help for the new function automatically.
+Creates a UTF-8 script named after the function, such as Get-Demo.ps1.
+Supply a complete name or a verb and noun. The command fills in comment-based help
+and an optional alias. It overwrites an existing file. Use -WhatIf to preview the write.
 
 ## EXAMPLES
 
@@ -85,7 +85,7 @@ HelpMessage: ''
 ### -Author
 
 Name of the author of the script.
-Attempts to default to the 'FullName' property of the currently logged in user.
+Defaults to the Git user.name setting, falling back to the current user name.
 
 ```yaml
 Type: System.String
@@ -170,7 +170,7 @@ HelpMessage: ''
 
 ### -Path
 
-The path of the directory to save the new script in.
+An existing directory for the script. The default is the current directory.
 
 ```yaml
 Type: System.String
@@ -191,7 +191,8 @@ HelpMessage: ''
 
 ### -SkipValidation
 
-Optionally skip validation of the script.
+Skip the approved verb check and script analysis. By default, the command requires
+PSScriptAnalyzer and reports findings before writing the file.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -261,8 +262,15 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
+None.
+
 ## OUTPUTS
 
+The command writes the script to disk. If the analyzer reports findings, the command
+also displays them as a table.
+
 ## NOTES
+
+Supply `-Author` to avoid looking up the user name with Git.
 
 ## RELATED LINKS

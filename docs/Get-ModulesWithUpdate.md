@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: ''
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 12/24/2026
+ms.date: 12/25/2026
 PlatyPS schema version: 2024-05-01
 title: Get-ModulesWithUpdate
 ---
@@ -13,7 +13,7 @@ title: Get-ModulesWithUpdate
 
 ## SYNOPSIS
 
-Get a list of installed PowerShell modules that have updates available in their source repository.
+Find newer versions of installed PowerShell modules in their original repositories.
 
 ## SYNTAX
 
@@ -117,7 +117,8 @@ HelpMessage: ''
 
 Choose the package manager for discovery and repository lookup. Auto prefers PSResourceGet
 and falls back to PowerShellGet when the required PSResourceGet commands are unavailable.
-The command does not install a package manager.
+The command does not install a package manager. If a lookup fails after Auto selects
+a provider, the command does not switch to the other provider.
 
 ```yaml
 Type: System.String
@@ -170,9 +171,10 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
-### System.Collections.Generic.List`1\[\[System.String, System.Private.CoreLib, Version=9.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e\]\]
+### System.Collections.Generic.List[String]
 
-Supply the module names to check for updates.
+Pipe module names or objects with a Name property. To check several modules in one
+batch, pass the names together to `-Name`.
 
 ## OUTPUTS
 
@@ -203,4 +205,9 @@ for Find-Module. Prerelease lookups with Find-Module require PowerShellGet 2.x w
 After successfully updating a module that supports updatable help, you can run
 `Update-Help -Module <name>` separately. Checking for updates never runs Update-Help.
 
+The Modules target in Update-AllTheThings uses PowerShellGet and skips prereleases.
+It runs its own discovery.
+
 ## RELATED LINKS
+
+- [Update-AllTheThings](Update-AllTheThings.md)

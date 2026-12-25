@@ -4,12 +4,18 @@ function New-ScriptFromTemplate {
         Create a new advanced function from a template.
 
         .DESCRIPTION
-        This function creates a new function from a template and saves it to a file with the name of the function.
-        It takes values for the function's synopsis, description, and alias as parameters and populates comment-
-        based help for the new function automatically.
+        Creates a UTF-8 script named after the function, such as Get-Demo.ps1.
+        Supply a complete name or a verb and noun. The command fills in comment-based help
+        and an optional alias. It overwrites an existing file. Use -WhatIf to preview the write.
 
         .PARAMETER Name
         The name of the new function to create. It is recommended to use ApprovedVerb-Noun for names.
+
+        .PARAMETER Verb
+        The verb to use for the function name.
+
+        .PARAMETER Noun
+        The noun to use for the function name.
 
         .PARAMETER Synopsis
         A synopsis of the new function.
@@ -21,13 +27,14 @@ function New-ScriptFromTemplate {
         Optionally define an alias for the new function.
 
         .PARAMETER Author
-        Name of the author of the script. Attempts to default to the 'FullName' property of the currently logged in user.
+        Name of the author of the script. Defaults to the Git user.name setting, falling back to the current user name.
 
         .PARAMETER Path
-        The path of the directory to save the new script in.
+        An existing directory for the script. The default is the current directory.
 
         .PARAMETER SkipValidation
-        Optionally skip validation of the script.
+        Skip the approved verb check and script analysis. By default, the command requires
+        PSScriptAnalyzer and reports findings before writing the file.
 
         .EXAMPLE
         New-ScriptFromTemplate -Name 'Get-Demo' -Synopsis 'Get a demo.' -Description 'This function gets a demo.' -Alias 'Get-Sample'

@@ -47,7 +47,15 @@ scripts in `src/Draft` separate from maintained automation.
 ## Updating command help
 
 Keep the PlatyPS 2024-05-01 command pages in `docs/` under review alongside the
-public functions. The module build stages legacy help for XML separately.
+public functions. The module build creates XML help from the functions' comment-based
+help in a separate staging directory. Update both sources when behavior changes.
+Check the [command index](../docs/PSPreworkout.md) when adding or renaming a command
+or changing its synopsis. The navigation generator only updates the menu in `mkdocs.yml`.
+
+Check the [README](../README.md), [site home page](../docs/index.md) and
+[upgrade guide](../docs/upgrade-to-3.md) when changing installation or migration steps.
+For updater changes, also check the [standalone instructions](../Scripts/README.md).
+
 For a new command, use `New-MarkdownCommandHelp` from Microsoft.PowerShell.PlatyPS
 in a temporary folder. Review the syntax, aliases, types, descriptions and links
 before copying the page. Keep the required headings, including an empty
@@ -65,6 +73,10 @@ python -m pip install --require-hashes -r docs/requirements.txt
 zensical build
 ./src/Sync-CommandExamples.ps1 -SitePath site
 ```
+
+To check the XML help locally with platyPS 0.12.0 and InvokeBuild installed, run
+`Invoke-Build -Task HelpLocal -File ./src/PSPreworkout.build.ps1`. This cleans the build
+output first. Leave generated files under `site/` and `src/Artifacts/` out of the PR.
 
 ## Updating module exports
 
