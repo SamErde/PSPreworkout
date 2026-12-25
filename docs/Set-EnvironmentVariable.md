@@ -4,7 +4,7 @@ external help file: PSPreworkout-Help.xml
 HelpUri: https://day3bits.com/PSPreworkout/Set-EnvironmentVariable
 Locale: en-US
 Module Name: PSPreworkout
-ms.date: 01/23/2026
+ms.date: 12/25/2026
 PlatyPS schema version: 2024-05-01
 title: Set-EnvironmentVariable
 ---
@@ -13,7 +13,7 @@ title: Set-EnvironmentVariable
 
 ## SYNOPSIS
 
-Set environment variables.
+Sets an environment variable in one target.
 
 ## SYNTAX
 
@@ -32,21 +32,33 @@ This cmdlet has the following aliases:
 
 ## DESCRIPTION
 
-Set environment variables in any OS using .NET types.
+Creates or replaces a variable in the current process or, on Windows, in persistent
+user or machine settings. Persistent changes do not update the current process.
 
 ## EXAMPLES
 
 ### EXAMPLE 1
 
 ```powershell
-Set-EnvironmentVariable -Name 'FavoriteDrink' -Value 'Coffee' -Target 'User'
+Set-EnvironmentVariable -Name 'FavoriteDrink' -Value 'Coffee' -Target Process
 ```
+
+Set FavoriteDrink for this process and any child processes it starts afterward.
+
+### EXAMPLE 2
+
+```powershell
+Set-EnvironmentVariable -Name 'FavoriteDrink' -Value 'Coffee' -Target User -WhatIf
+```
+
+Preview a persistent change for the current user on Windows without writing the value.
 
 ## PARAMETERS
 
 ### -Name
 
-The name of the environment variable to set.
+The literal variable name. Names cannot contain an equals sign or a NUL character.
+Names are case-sensitive on Linux and macOS and case-insensitive on Windows.
 
 ```yaml
 Type: System.String
@@ -67,7 +79,9 @@ HelpMessage: ''
 
 ### -Target
 
-The environment variable scope to update: Process, User, or Machine.
+Process changes the current process on any platform. User and Machine require Windows.
+Machine changes normally require an elevated shell. Unsupported targets raise an error
+before confirmation, including when using `-WhatIf`.
 
 ```yaml
 Type: System.EnvironmentVariableTarget
@@ -88,7 +102,7 @@ HelpMessage: ''
 
 ### -Value
 
-The value to assign to the environment variable.
+The nonempty value to store. It cannot contain a NUL character.
 
 ```yaml
 Type: System.String
@@ -117,6 +131,8 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## INPUTS
 
 ## OUTPUTS
+
+This command returns no output.
 
 ## NOTES
 
