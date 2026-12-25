@@ -3,7 +3,7 @@
     RootModule           = 'PSPreworkout.psm1'
 
     # Version number of this module.
-    ModuleVersion        = '2.2.1'
+    ModuleVersion        = '3.0.0'
 
     # Supported PSEditions = @('Desktop', 'Core')
     CompatiblePSEditions = @('Core', 'Desktop')
@@ -101,7 +101,7 @@
             IconUri      = 'https://raw.githubusercontent.com/SamErde/PSPreworkout/main/media/PSPreworkout-Animated-Logo-170.png'
 
             # ReleaseNotes of this module
-            ReleaseNotes = 'See https://github.com/SamErde/PSPreworkout/releases/tag/v2.2.1 for release notes.'
+            ReleaseNotes = 'See https://github.com/SamErde/PSPreworkout/releases/tag/v3.0.0 for release notes.'
 
             # Prerelease string of this module
             # Prerelease   = 'preview'
