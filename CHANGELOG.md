@@ -7,6 +7,41 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0](https://github.com/SamErde/PSPreworkout/compare/v2.2.1...v3.0.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **setup:** honor Initialize-PSEnvironmentConfiguration -SkipModules, correct Install-WinGet previews and protect Update-AllTheThings results ([#393](https://github.com/SamErde/PSPreworkout/issues/393))
+* **environment-variables:** On Linux and macOS, Get-EnvironmentVariable -Name now requires exact case. Use -Pattern for case-insensitive searches. Set-EnvironmentVariable rejects User and Machine targets outside Windows. Use -Target Process there.
+* **Update-AllTheThings:** Unattended execution and update consent are separate. Windows Server WinGet requires explicit consent when prompts are disabled. Updates leave Gallery trust and global Chocolatey settings unchanged.
+
+### Features
+
+* **Get-LoadedAssembly:** find loaded assemblies by simple name ([#376](https://github.com/SamErde/PSPreworkout/issues/376)) ([2962871](https://github.com/SamErde/PSPreworkout/commit/29628717dd47bbc1529c1594dd37e92d402c3f91))
+* **Get-ModulesWithUpdate:** batch Gallery update checks and support both PowerShell package managers ([#377](https://github.com/SamErde/PSPreworkout/issues/377)) ([f05cab2](https://github.com/SamErde/PSPreworkout/commit/f05cab2b6133e745457f989471a371ac2d78f3b7))
+* **Get-PSProfile:** discover PowerShell profiles ([#384](https://github.com/SamErde/PSPreworkout/issues/384)) ([51d6e77](https://github.com/SamErde/PSPreworkout/commit/51d6e7711acc8467c47d8760705913ff5c2332ef))
+* **Update-AllTheThings:** select targets and report interactive and unattended updates ([#361](https://github.com/SamErde/PSPreworkout/issues/361)) ([56454f3](https://github.com/SamErde/PSPreworkout/commit/56454f3250f6a128408f0d9df374470471c289b7)), refs [#351](https://github.com/SamErde/PSPreworkout/issues/351)
+
+
+### Bug Fixes
+
+* **editor-launch:** report launch failures and missing history in Edit-PSReadLineHistoryFile and launch failures in Edit-WinGetSettingsFile ([#383](https://github.com/SamErde/PSPreworkout/issues/383)) ([8662e2d](https://github.com/SamErde/PSPreworkout/commit/8662e2d3b741212fb7cc970d2bcf69c7f883bec0))
+* **environment-variables:** match Get-EnvironmentVariable -Name case-sensitively on Linux and macOS and reject User and Machine targets in Set-EnvironmentVariable outside Windows ([#386](https://github.com/SamErde/PSPreworkout/issues/386)) ([45e5998](https://github.com/SamErde/PSPreworkout/commit/45e5998efa66192c22cae3b8a5316293204bfcdd)), refs [#385](https://github.com/SamErde/PSPreworkout/issues/385)
+* **Get-CommandHistory:** handle apostrophes in command history filters ([#381](https://github.com/SamErde/PSPreworkout/issues/381)) ([c2a35d8](https://github.com/SamErde/PSPreworkout/commit/c2a35d87726df8a7d9d42777e137e60ef2a2010e))
+* **Get-HashtableValueType:** isolate hashtable value type results ([#379](https://github.com/SamErde/PSPreworkout/issues/379)) ([5a9512b](https://github.com/SamErde/PSPreworkout/commit/5a9512bc2334a759f2cba8ca45a96ba5898f39f0))
+* **Get-PowerShellPortable:** make portable PowerShell downloads reliable ([#373](https://github.com/SamErde/PSPreworkout/issues/373)) ([5692334](https://github.com/SamErde/PSPreworkout/commit/56923343aedae110214a097cda824e8e4c43a3ee))
+* **Get-TypeAccelerator:** describe and stream results ([#370](https://github.com/SamErde/PSPreworkout/issues/370)) ([16cb7fe](https://github.com/SamErde/PSPreworkout/commit/16cb7fe72a721c5ce5827dec0f6f333e7a7db962)), refs [#367](https://github.com/SamErde/PSPreworkout/issues/367)
+* **Install-CommandNotFoundUtility:** make WinGet command suggestions safe to preview and rerun ([#369](https://github.com/SamErde/PSPreworkout/issues/369)) ([99dba41](https://github.com/SamErde/PSPreworkout/commit/99dba4119aa7cf476aa51e74dff85f705ce73aad)), refs [#366](https://github.com/SamErde/PSPreworkout/issues/366)
+* **Install-PowerShellISE:** respect update policy and validate ISE installation state ([#363](https://github.com/SamErde/PSPreworkout/issues/363)) ([ec90f98](https://github.com/SamErde/PSPreworkout/commit/ec90f98307c61c2a6153647338e2d9c97cf4258c))
+* **Out-JsonFile:** preserve pipeline records and literal paths ([#371](https://github.com/SamErde/PSPreworkout/issues/371)) ([13eb613](https://github.com/SamErde/PSPreworkout/commit/13eb613b51ff85d3edc59bc6437c5f59de5fb59a))
+* **Set-ConsoleFont:** set classic console font defaults and share per-key confirmation with Initialize-PSEnvironmentConfiguration ([#364](https://github.com/SamErde/PSPreworkout/issues/364)) ([abfa71d](https://github.com/SamErde/PSPreworkout/commit/abfa71d0b5c839ce53117f2e854c289f2e7c1cf5)), refs [#356](https://github.com/SamErde/PSPreworkout/issues/356)
+* **Set-DefaultTerminal:** safely set Windows Terminal and recover failed registry writes in Initialize-PSEnvironmentConfiguration ([#359](https://github.com/SamErde/PSPreworkout/issues/359)) ([c22a054](https://github.com/SamErde/PSPreworkout/commit/c22a05484f3d593302ee95be9b953e87db601671)), refs [#354](https://github.com/SamErde/PSPreworkout/issues/354)
+* **setup:** honor Initialize-PSEnvironmentConfiguration -SkipModules, correct Install-WinGet previews and protect Update-AllTheThings results ([#393](https://github.com/SamErde/PSPreworkout/issues/393)) ([4bad1fa](https://github.com/SamErde/PSPreworkout/commit/4bad1fa9956364207b278988377be4a08109bd1f))
+* **Show-LoadedAssembly:** preserve assembly identities and return each summary once ([#357](https://github.com/SamErde/PSPreworkout/issues/357)) ([7086849](https://github.com/SamErde/PSPreworkout/commit/708684960b037f9797f3e3edbbd0236b638c8f56)), refs [#353](https://github.com/SamErde/PSPreworkout/issues/353)
+* **Show-WithoutEmptyProperty:** read each property once ([#355](https://github.com/SamErde/PSPreworkout/issues/355)) ([006b45d](https://github.com/SamErde/PSPreworkout/commit/006b45d35478e82f64921190dbe932173534ee35)), refs [#352](https://github.com/SamErde/PSPreworkout/issues/352)
+* **Test-IsElevated:** check effective shell privileges and preserve native exit status in Update-AllTheThings ([#365](https://github.com/SamErde/PSPreworkout/issues/365)) ([1540e84](https://github.com/SamErde/PSPreworkout/commit/1540e84d383f1e21b3fb0ec8d0d348f0524da5b4))
+
 ## [2.2.1](https://github.com/SamErde/PSPreworkout/compare/v2.2.0...v2.2.1) (2026-12-21)
 
 ### Fixed
