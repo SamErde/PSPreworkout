@@ -65,7 +65,8 @@ function Invoke-UpdateNativeCommand {
             try {
                 $Variables.Set($Variables.Get('global:LASTEXITCODE'))
                 # A PowerShell shim in another scope can emit errors despite our local preference.
-                # Out-Default keeps native prompts on the terminal, including prompts without a newline.
+                # Delay binding runs the block once per record. Keep Out-Default directly
+                # after the shim so native stderr prompts remain visible without a newline.
                 & $Tool @CommandArguments 2>&1 | Out-Default -InputObject {
                     if ($_ -is [System.Management.Automation.ErrorRecord] -and
                         $_.FullyQualifiedErrorId -notin 'NativeCommandError', 'NativeCommandErrorMessage') {
