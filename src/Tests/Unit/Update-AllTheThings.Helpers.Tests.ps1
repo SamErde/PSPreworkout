@@ -219,7 +219,10 @@ Describe 'Update-AllTheThings compatibility helpers' {
                 $ErrorActionPreference = 'Continue'
                 function Invoke-ExternalShim {
                     try { throw 'Handled' } catch { $global:LASTEXITCODE = 0 }
-                    if ($args[0] -eq 'fail') { Write-Error 'External shim failed' }
+                    if ($args[0] -eq 'fail') {
+                        'Starting'
+                        Write-Error 'External shim failed' -ErrorAction Continue
+                    }
                 }
             }
             try {
@@ -246,6 +249,7 @@ Describe 'Update-AllTheThings compatibility helpers' {
         It 'lets a script shim forward a child failure despite a caller-local exit code' {
             $Shim = Join-Path $TestDrive 'wrapper.ps1'
             Set-Content -LiteralPath $Shim -Value @'
+'Starting child'
 & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command 'exit 23'
 exit $LASTEXITCODE
 '@
@@ -256,16 +260,25 @@ exit $LASTEXITCODE
             $LASTEXITCODE | Should -Be 0
         }
 
-        It 'leaves a wrapped native prompt on stderr without requiring a newline' {
+        It 'displays shim records in order and preserves a native prompt without a newline (<Source>)' -ForEach @(
+            @{ Source = 'Module' }
+            @{ Source = 'Standalone' }
+        ) {
             $Helper = (Get-Command Invoke-UpdateNativeCommand).ScriptBlock.File
+            if ($Source -eq 'Standalone') {
+                $Helper = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Scripts\Update-AllTheThings.ps1'
+            }
             $Probe = @'
 # Windows PowerShell can serialize module-loading progress as CLIXML on stderr.
 $ProgressPreference = 'SilentlyContinue'
 . $env:TEST_UPDATE_HELPER
 function Invoke-TestShim {
+    'First'
     & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command "[Console]::Error.Write('prompt>')"
+    'Second'
 }
-Invoke-UpdateNativeCommand -Name Invoke-TestShim -FailureMessage 'Shim'
+$Output = @(Invoke-UpdateNativeCommand -Name Invoke-TestShim -FailureMessage 'Shim')
+if ($Output.Count -ne 0) { throw 'Shim output leaked into the success stream.' }
 '@
             $Encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Probe))
             $Start = [System.Diagnostics.ProcessStartInfo]::new()
@@ -273,12 +286,16 @@ Invoke-UpdateNativeCommand -Name Invoke-TestShim -FailureMessage 'Shim'
             $Start.Arguments = "-NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $Encoded"
             $Start.UseShellExecute = $false
             $Start.EnvironmentVariables['TEST_UPDATE_HELPER'] = $Helper
+            $Start.RedirectStandardOutput = $true
             $Start.RedirectStandardError = $true
             $Child = [System.Diagnostics.Process]::Start($Start)
             try {
+                $Display = $Child.StandardOutput.ReadToEndAsync()
                 $Prompt = $Child.StandardError.ReadToEnd()
                 $Child.WaitForExit()
                 $Child.ExitCode | Should -Be 0
+                $NewLine = [Environment]::NewLine
+                $Display.Result | Should -BeExactly "First${NewLine}Second${NewLine}"
                 $Prompt | Should -BeExactly 'prompt>'
             } finally {
                 $Child.Dispose()
